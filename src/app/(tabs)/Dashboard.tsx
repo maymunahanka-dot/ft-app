@@ -1,5 +1,6 @@
 import AppointmentsList from "@/src/components/appointment/appointments";
 import { OverallSalesChart } from "@/src/components/dashboard/graph/OverallSalesChart";
+import GrowthPartnerBanner from "@/src/components/dashboard/GrowthPartnerBanner";
 import StatsBoxes from "@/src/components/dashboard/stats/StatsBoxes";
 import StatCircle from "@/src/components/dashboard/stats/StatsCircle";
 import { HapticTab } from "@/src/components/haptic-tab";
@@ -160,6 +161,9 @@ const DashboardScreen = () => {
         {/* Scrollable content card */}
         <View style={[styles.content, { backgroundColor: bg }]}>
           <View style={{ flex: 1, paddingBottom: spacing(30) }}>
+            {/* Growth Partner (Refer & Earn) banner, can be closed */}
+            <GrowthPartnerBanner />
+
             {/* Quick Actions */}
             <View style={styles.section}>
               <Text style={[Styles.med16, { color: textColor }]}>{tx("auto.quickActions_c408")}</Text>

@@ -21,7 +21,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
-import { t as tx } from "@/src/i18n";
+import { t as tx, tl } from "@/src/i18n";
 
 import LanguageSwitch from "@/src/components/shared/LanguageSwitch";
 const SignUpScreen = () => {
@@ -235,6 +235,21 @@ const SignUpScreen = () => {
                 {error.phone ? (
                   <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.phone}</Text>
                 ) : null}
+              </View>
+
+              {/* Refer & Earn: optional code from a friend */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tl("Referral code (optional)")}</Text>
+                <TextInput
+                  value={userData.referralCode ?? ""}
+                  onChangeText={(value) => handleDataChange("referralCode", value.toUpperCase().replace(/\s/g, ""))}
+                  placeholder="FT-XXXXXX"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={16}
+                  placeholderTextColor={placeholderColor}
+                  style={[Styles.input, { backgroundColor: inputBg, borderColor: inputBorder, color: textColor }]}
+                />
               </View>
             </View>
 

@@ -21,7 +21,9 @@
     "Security": "Security",
     "Notifications": "Notifications",
     "Appearance": "Appearance",
-    "About Us": "About Us"
+    "About Us": "About Us",
+    "Growth Partner": "Growth Partner",
+    "Fashion Refab": "Fashion Refab"
   },
   "appearance": {
     "title": "Appearance",
@@ -120,7 +122,9 @@
     "Security": "Password & authentication",
     "Notifications": "Push notification settings",
     "Appearance": "Theme, language & display",
-    "About Us": "Learn more about Fashion tally"
+    "About Us": "Learn more about Fashion tally",
+    "Growth Partner": "Invite designers, earn cash",
+    "Fashion Refab": "Sell or give away leftover fabric"
   },
   "auto": {
     "passwordIsRequired_6c56": "Password is required",

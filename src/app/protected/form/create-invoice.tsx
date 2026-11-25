@@ -1,5 +1,7 @@
 /**
  * Create Invoice: same form as the web app's Create Invoice panel.
+ * Also the Edit Invoice screen: opened with an invoice id (/protected/invoice/[id]) it loads
+ * that invoice into the same form and saves the changes instead of creating a new one.
  *
  * Sections: client details (pick an existing client or type them in), invoice / due date,
  * payment method and status, items (a service or an inventory item with its stock), discount
@@ -35,7 +37,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Calendar, ChevronDown, ChevronLeft, Plus, Trash2 } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   KeyboardAvoidingView,
@@ -87,6 +89,24 @@ const num = (v: string | number) => {
 };
 const generateInvoiceNumber = () => `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
 
+// Saved invoices store dates as YYYY-MM-DD / ISO, or as "25 Nov 2026" / "25 nov. 2026"
+const MONTHS: Record<string, number> = {
+  jan: 0, janv: 0, feb: 1, fev: 1, "f\u00e9v": 1, "f\u00e9vr": 1, fevr: 1, mar: 2, mars: 2, apr: 3, avr: 3, may: 4, mai: 4,
+  jun: 5, juin: 5, jul: 6, juil: 6, aug: 7, aou: 7, "ao\u00fbt": 7, aout: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11, "d\u00e9c": 11,
+};
+const toYMD = (value?: string) => {
+  const v = String(value || "").trim();
+  if (!v) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+  const m = v.match(/^(\d{1,2})[\s/-]+([A-Za-z\u00c0-\u00ff]+)\.?[\s/-]+(\d{4})$/);
+  if (m) {
+    const month = MONTHS[m[2].toLowerCase()] ?? MONTHS[m[2].toLowerCase().slice(0, 3)];
+    if (month !== undefined) return `${m[3]}-${String(month + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : FormatDateToYYYYMMDD(d.toISOString());
+};
+
 /** Which picker sheet is open. */
 type Picker =
   | { kind: "payment" }
@@ -98,7 +118,14 @@ type Picker =
 
 const CreateInvoiceScreen = () => {
   useTranslation(); // re-render when the language changes
-  const { clientId } = useLocalSearchParams<{ clientId?: string }>();
+  const params = useLocalSearchParams<{ clientId?: string; id?: string; invoiceId?: string }>();
+  const clientId = params.clientId;
+  // Edit mode: /protected/invoice/[id] (or ?invoiceId=) opens this same form with the invoice loaded
+  const editId = String(params.invoiceId || params.id || "");
+  const isEdit = Boolean(editId);
+  const invoices = useInvoiceStore((state) => state.invoices);
+  const editing = isEdit ? (invoices.find((i) => i.id === editId) ?? null) : null;
+  const editInvoice = useInvoiceStore((state) => state.editInvoice);
   const clients = useClientStore((state) => state.clients);
   const stocks = useInventoryStore((state) => state.stocks);
   const getInventoryByTailor = useInventoryStore((state) => state.getInventoryByTailor);
@@ -150,6 +177,12 @@ const CreateInvoiceScreen = () => {
     if (!stocks.length && user?.email) getInventoryByTailor(user.email);
   }, [stocks.length, user?.email, getInventoryByTailor]);
 
+  // The client picker needs the client list (opening this screen straight from a link skips the Clients tab)
+  const getClientsByTailor = useClientStore((state) => state.getClientsByTailor);
+  useEffect(() => {
+    if (!clients.length && user?.email) getClientsByTailor(user.email);
+  }, [clients.length, user?.email, getClientsByTailor]);
+
   const fillClient = (client: Client) => {
     setSelectedClientId(client.id);
     setClientName(client.name ?? "");
@@ -161,10 +194,58 @@ const CreateInvoiceScreen = () => {
 
   // Opened from a client's page: start with that client
   useEffect(() => {
+    if (isEdit) return;
     const found = clients.find((c) => c.id === clientId?.toString());
     if (found) fillClient(found);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, clients]);
+
+  // Edit mode: load the saved invoice into the form once (prices shown in the display currency)
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (!editing || loaded.current) return;
+    if (fromNaira(0) === "") return; // exchange rate not loaded yet
+    loaded.current = true;
+    const inv = editing as any;
+    setSelectedClientId(inv.clientId || "");
+    setClientName(inv.clientName || "");
+    setEmail(inv.clientEmail || "");
+    setPhone(inv.clientPhone || "");
+    setAddress(inv.clientAddress || "");
+    setInvoiceDate(toYMD(inv.createdDate) || toYMD(inv.invoiceDate) || isoDay(0));
+    setDueDate(toYMD(inv.dueDate) || isoDay(7));
+    setPaymentMethod(inv.paymentMethod || "Cash");
+    const st = STATUSES.includes(inv.status) ? inv.status : "Unpaid";
+    setStatus(st);
+    const saved: any[] = Array.isArray(inv.items) ? inv.items : [];
+    setItems(
+      saved.length
+        ? saved.map((it, i) => {
+            const itemType: ItemType = it.itemType === "Item" ? "Item" : "Service";
+            return {
+              key: `saved-${i}-${Math.random()}`,
+              itemType,
+              category: it.category || (itemType === "Service" ? "Labor" : "Item"),
+              description: it.description || "",
+              quantity: it.quantity != null ? String(it.quantity) : "",
+              price: fromNaira(Number(it.price) || 0),
+              // already sold: shown by name, its stock is not taken again
+              inventoryItemId: "",
+              inventoryItemName: itemType === "Item" ? it.description || "" : "",
+            };
+          })
+        : [newItem()],
+    );
+    setDiscount(inv.discount ? String(inv.discount) : "");
+    setTaxRate(inv.taxRate != null ? String(inv.taxRate) : "7.5");
+    setAmountPaid(st === "Partially Paid" ? fromNaira(Number(inv.amountPaid) || 0) : "");
+    setNotes(Array.isArray(inv.notes) ? inv.notes.join("\n") : inv.notes || "");
+  }, [editing, fromNaira]);
+
+  // Edit mode but the invoice is gone (deleted, or stale link): back to the list
+  useEffect(() => {
+    if (isEdit && !editing) router.replace("/(tabs)/Invoices");
+  }, [isEdit, editing]);
 
   const stockOf = (id: string) => stocks.find((s) => s.id === id)?.quantity ?? 0;
 
@@ -243,8 +324,8 @@ const CreateInvoiceScreen = () => {
     setSubmitting(true);
     try {
       const created = formatInvoiceDate(invoiceDate);
-      await createInvoice({
-        invoiceNumber: generateInvoiceNumber(),
+      const payload = {
+        invoiceNumber: editing?.invoiceNumber || generateInvoiceNumber(),
         clientId: selectedClientId || undefined,
         clientName: clientName.trim(),
         clientEmail: email.trim(),
@@ -271,9 +352,12 @@ const CreateInvoiceScreen = () => {
         amountPaid: naira(totals.paid),
         notes: notes.trim(),
         userEmail: user.email,
-      } as any);
+      } as any;
+      if (isEdit && editing) await editInvoice(editing.id, payload);
+      else await createInvoice(payload);
 
-      // Sold inventory items come off the stock (same as the web)
+      // Sold inventory items come off the stock (same as the web). When editing, only items
+      // picked from inventory now count: lines already on the invoice were taken off before.
       const sold = items.filter((it) => it.itemType === "Item" && it.inventoryItemId);
       for (const it of sold) {
         const stock = stocks.find((s) => s.id === it.inventoryItemId);
@@ -288,7 +372,7 @@ const CreateInvoiceScreen = () => {
       }
       if (sold.length) getInventoryByTailor(user.email);
 
-      ShowToastMessage({ title: tl("Invoice created"), preset: "done", haptic: "success" });
+      if (!isEdit) ShowToastMessage({ title: tl("Invoice created"), preset: "done", haptic: "success" });
       handleBack();
     } catch (err: any) {
       // the store already showed the error toast
@@ -376,7 +460,7 @@ const CreateInvoiceScreen = () => {
           <HapticTab style={styles.backBtn} onPress={handleBack}>
             <ChevronLeft size={scale(20)} color={isDark ? "rgba(200,200,200,1)" : "rgba(54, 65, 83, 1)"} strokeWidth={1.5} />
           </HapticTab>
-          <Text style={[styles.reg24, { color: textColor }]}>{tl("Create Invoice")}</Text>
+          <Text style={[styles.reg24, { color: textColor }]}>{tl(isEdit ? "Edit Invoice" : "Create Invoice")}</Text>
         </View>
 
         <KeyboardAvoidingView
@@ -696,7 +780,11 @@ const CreateInvoiceScreen = () => {
 
               <ErrorText text={errors.submit} />
 
-              <PrimaryButton title={submitting ? "Saving..." : "Create Invoice"} onPress={handleCreate} loading={submitting} />
+              <PrimaryButton
+                title={submitting ? "Saving..." : isEdit ? "Save Changes" : "Create Invoice"}
+                onPress={handleCreate}
+                loading={submitting}
+              />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

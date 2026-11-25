@@ -16,6 +16,8 @@ export type RegisterUserData = {
   metadata?: any;
   // proof from /auth/verify-email-otp, sent with sign-up
   emailVerificationToken?: string;
+  // Refer & Earn: optional code from whoever referred them (e.g. "FT-MAY7K2")
+  referralCode?: string;
   // sub-admin fields
   isAdmin?: boolean;
   invitedBy?: string | null;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getDeviceId } from "../utils/deviceId";
 import { Alert, Platform } from "react-native";
 import { imageFileField } from "../utils/uploadImage";
 import * as FileSystem from "expo-file-system/legacy";
@@ -177,6 +178,10 @@ export function useAuth() {
             category: (userDataInput.role ?? "Designer").trim(),
             logoUrl,
             emailVerificationToken: userDataInput.emailVerificationToken,
+            // Refer & Earn (optional)
+            referralCode: userDataInput.referralCode?.trim() || undefined,
+            platform: "app",
+            deviceId: (await getDeviceId()) || undefined,
           }),
         });
       } catch (fetchErr: any) {

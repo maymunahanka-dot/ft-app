@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Bell, Building2, CreditCard, Info, Palette, Shield, User, Users } from "lucide-react-native";
+import { Bell, Building2, CreditCard, Gift, Info, Palette, /* Recycle, */ Shield, User, Users } from "lucide-react-native";
 import { Linking } from "react-native";
 
 export const MoreSection = [
@@ -35,6 +35,23 @@ export const MoreSection = [
       router.push("/protected/more/subscription-details");
     },
   },
+  {
+    icon: Gift,
+    title: "Growth Partner",
+    details: "Invite designers, earn cash",
+    onPress: () => {
+      router.push("/protected/more/refer-earn" as any);
+    },
+  },
+  // FASHION REFAB (paused): uncomment to turn it back on (also uncomment Recycle in the import above)
+  // {
+  //   icon: Recycle,
+  //   title: "Fashion Refab",
+  //   details: "Sell or give away leftover fabric",
+  //   onPress: () => {
+  //     router.push("/protected/more/refab" as any);
+  //   },
+  // },
   {
     icon: Shield,
     title: "Security",
