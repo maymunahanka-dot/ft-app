@@ -1,4 +1,5 @@
 import * as Calendar from "expo-calendar/legacy";
+import { durationHours } from "@/src/components/appointment/AppointmentWebFields";
 import { Platform } from "react-native";
 import { Appointment } from "../types/appointment";
 import { ShowToastMessage } from "./random";
@@ -53,7 +54,7 @@ export async function createCalendarEvent(
     const startDate = new Date(appointment.date);
     // Duration is in hours, convert to milliseconds (hours * 60 minutes * 60 seconds * 1000 ms)
     const endDate = new Date(
-      startDate.getTime() + (appointment.duration || 1) * 60 * 60 * 1000,
+      startDate.getTime() + durationHours(appointment.duration) * 60 * 60 * 1000,
     );
 
     // Validate dates
@@ -68,7 +69,7 @@ export async function createCalendarEvent(
     }
 
     const eventId = await Calendar.createEventAsync(calendarId, {
-      title: `${appointment.clientName} - ${appointment.service}`,
+      title: (appointment as any).title || `${appointment.clientName} - ${appointment.service}`,
       startDate,
       endDate,
       notes: appointment.notes || "",
@@ -112,7 +113,7 @@ export async function updateCalendarEvent(
     const startDate = new Date(appointment.date);
     // Duration is in hours, convert to milliseconds
     const endDate = new Date(
-      startDate.getTime() + (appointment.duration || 1) * 60 * 60 * 1000,
+      startDate.getTime() + durationHours(appointment.duration) * 60 * 60 * 1000,
     );
 
     // Validate dates
@@ -127,7 +128,7 @@ export async function updateCalendarEvent(
     }
 
     await Calendar.updateEventAsync(eventId, {
-      title: `${appointment.clientName} - ${appointment.service}`,
+      title: (appointment as any).title || `${appointment.clientName} - ${appointment.service}`,
       startDate,
       endDate,
       notes: appointment.notes || "",

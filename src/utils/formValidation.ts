@@ -15,12 +15,12 @@ type DesignFormData = {
   name: string;
   price: string;
   description: string;
-  notes: string;
+  notes?: string;
 };
 
 /**
- * Validates design form. Mandatory: imageUrl, name, price (must be valid number > 0).
- * Optional: description, notes (no validation).
+ * Validates the design form the same way as the web: the name is required; the image and
+ * price are optional, but a price that is typed must be a valid number (0 or more).
  */
 export function validateDesignForm(data: DesignFormData): ValidationResult<keyof DesignFormData> {
   const errors: Record<keyof DesignFormData, string> = {
@@ -33,23 +33,15 @@ export function validateDesignForm(data: DesignFormData): ValidationResult<keyof
 
   let isValid = true;
 
-  if (!data.imageUrl?.trim()) {
-    errors.imageUrl = tx("auto.designImageIsRequired_5667");
-    isValid = false;
-  }
-
   if (!data.name?.trim()) {
     errors.name = tx("auto.designNameIsRequired_b254");
     isValid = false;
   }
 
-  if (!data.price?.trim()) {
-    errors.price = tx("auto.priceIsRequired_2fa9");
-    isValid = false;
-  } else {
+  if (data.price?.trim()) {
     const num = parseFloat(data.price.replace(/[^0-9.]/g, ""));
-    if (Number.isNaN(num) || num <= 0) {
-      errors.price = tx("auto.enterAValidPriceGreater_ed90");
+    if (Number.isNaN(num) || num < 0) {
+      errors.price = tx("auto.pleaseEnterAValidPrice_5fe2");
       isValid = false;
     }
   }

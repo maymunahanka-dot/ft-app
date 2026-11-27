@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
 import { t as tx } from "@/src/i18n";
+import DesignWebFields, { DesignWebValues } from "@/src/components/design/DesignWebFields";
 
 type DesignDetails = {
   imageUrl: string;
@@ -109,6 +110,19 @@ const EditDesignScreen = () => {
     notes: foundDesign?.notes ?? "",
   }));
 
+  // Client name/phone and category, like the web
+  const [webValues, setWebValues] = useState<DesignWebValues>(() => ({
+    clientName: foundDesign?.clientName ?? "",
+    clientPhone: (foundDesign as any)?.clientPhone ?? "",
+    category: foundDesign?.category ?? "Uniforms",
+    customCategory: foundDesign?.customCategory ?? "",
+  }));
+  const [categoryError, setCategoryError] = useState({ category: "", customCategory: "" });
+  const handleWebChange = (field: keyof DesignWebValues, value: string) => {
+    setWebValues((prev) => ({ ...prev, [field]: value }));
+    if (field === "customCategory" || field === "category") setCategoryError({ category: "", customCategory: "" });
+  };
+
   const [error, setError] = useState({
     imageUrl: "",
     name: "",
@@ -135,7 +149,14 @@ const EditDesignScreen = () => {
   const handleEditDesign = async () => {
     const { isValid, errors } = validateDesignForm(designDetails);
     setError(errors);
-    if (!isValid || !selectedClient?.id || blockUntilRate()) return;
+    const catErrors = {
+      category: webValues.category ? "" : tx("auto.categoryIsRequired_eb1a"),
+      customCategory:
+        webValues.category === "Others" && !webValues.customCategory.trim() ? tx("auto.customCategoryIsRequired_403f") : "",
+    };
+    setCategoryError(catErrors);
+    // The client is optional, like on the web
+    if (!isValid || catErrors.category || catErrors.customCategory || blockUntilRate()) return;
     try {
       const priceNum = toNaira(parseFloat(designDetails.price.replace(/[^0-9.]/g, "")) || 0) ?? 0;
       await editDesign(foundDesign.id, {
@@ -143,10 +164,14 @@ const EditDesignScreen = () => {
         name: designDetails.name.trim(),
         price: priceNum,
         description: designDetails.description?.trim() || "",
-        notes: designDetails.notes?.trim() || "",
         imageUrl: designDetails.imageUrl,
-        clientId: selectedClient.id,
-      });
+        clientId: selectedClient?.id || "",
+        category: webValues.category as any,
+        customCategory: webValues.category === "Others" ? webValues.customCategory.trim() : "",
+        clientName: webValues.clientName.trim(),
+        clientPhone: webValues.clientPhone.trim(),
+        status: "Active",
+      } as any);
       handleBack();
     } catch (err) {
       console.error("Error editing design", err);
@@ -187,7 +212,7 @@ const EditDesignScreen = () => {
               {/* client selector */}
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>
-                  {tx("auto.clients_28e2")}<Text style={styles.red}> *</Text>
+                  {tx("auto.clientOptional_4042")}
                 </Text>
                 <Pressable
                   style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
@@ -200,10 +225,12 @@ const EditDesignScreen = () => {
                 </Pressable>
               </View>
 
+              <DesignWebFields part="client" values={webValues} onChange={handleWebChange} />
+
               {/* image picker */}
               <View style={[Styles.inputContainer, { gap: spacing(12) }]}>
                 <Text style={[styles.reg14, { color: labelColor }]}>
-                  {tx("auto.styleImage_bae5")}<Text style={styles.red}> *</Text>
+                  {tx("auto.styleImage_bae5")}
                 </Text>
                 <HapticTab
                   style={[styles.imagePicker, { borderColor: imagePickerBorder }]}
@@ -254,10 +281,12 @@ const EditDesignScreen = () => {
                 ) : null}
               </View>
 
+              <DesignWebFields part="category" values={webValues} onChange={handleWebChange} errors={categoryError} />
+
               {/* price */}
               <View style={Styles.inputContainer}>
                 <Text style={[styles.reg14, { color: labelColor }]}>
-                  {tx("auto.price_40f8")}{symbol})<Text style={styles.red}> *</Text>
+                  {tx("auto.price_40f8")}{symbol})
                 </Text>
                 <TextInput
                   value={formatPrice(designDetails.price)}
@@ -288,19 +317,6 @@ const EditDesignScreen = () => {
                 />
               </View>
 
-              {/* notes */}
-              <View style={Styles.inputContainer}>
-                <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.notes_7044")}</Text>
-                <TextInput
-                  value={designDetails.notes}
-                  onChangeText={(text) => handleDetailsChange("notes", text)}
-                  placeholder={tx("auto.additionalNotesClientPreferences_5f9c")}
-                  placeholderTextColor={placeholderColor}
-                  keyboardType="default"
-                  style={[Styles.input, { height: 100, textAlignVertical: "top", paddingTop: spacing(15), paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
-                />
-              </View>
-
               <View style={[styles.button, { marginTop: spacing(30) }]}>
                 <PrimaryButton title={tx("auto.editDesign_1317")} onPress={handleEditDesign} loading={loading} />
               </View>
@@ -315,6 +331,8 @@ const EditDesignScreen = () => {
           handleOption={(client) => {
             setSelectedClient(client);
             handleDetailsChange("clientId", client.id);
+            // Picking a client fills the name and phone, like the web (they stay editable)
+            setWebValues((prev) => ({ ...prev, clientName: client.name || "", clientPhone: client.phone || "" }));
           }}
           onClose={() => setClientModal(false)}
         />

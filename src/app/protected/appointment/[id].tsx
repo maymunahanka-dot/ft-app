@@ -13,7 +13,6 @@ import {
   CapitalizeFirstName,
   GetDetailedDate,
   GetDetailedTime,
-  numberize,
   scale,
   scaleFontSize,
   spacing,
@@ -38,14 +37,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { t as tx } from "@/src/i18n";
-
-const PurposeList = [
-  { label: "Consultation", value: "consultation" },
-  { label: "Measurement", value: "measurement" },
-  { label: "Fitting", value: "fitting" },
-  { label: "Delivery", value: "delivery" },
-  { label: "Alteration", value: "alteration" },
-];
+import AppointmentWebFields, { AppointmentWebValues, durationLabel, webTime } from "@/src/components/appointment/AppointmentWebFields";
 
 const apptStatusList = [
   { label: "Pending", value: "pending" },
@@ -85,8 +77,6 @@ const EditAppointmentScreen = () => {
 
   const [clientModal, setClientModal] = useState(false);
   const toggleClientModal = () => setClientModal((prev) => !prev);
-  const [purposeModal, setPurposeModal] = useState(false);
-  const togglePurposeModal = () => setPurposeModal((prev) => !prev);
   const [statusModal, setStatusModal] = useState(false);
   const toggleStatusModal = () => setStatusModal((prev) => !prev);
   const { blocked } = useBlockedDays();
@@ -108,6 +98,25 @@ const EditAppointmentScreen = () => {
     updatedAt: foundAppointment.updatedAt,
   });
 
+  // Title, client, duration, type, location, phone and email, like the web
+  const [webValues, setWebValues] = useState<AppointmentWebValues>(() => {
+    const a: any = foundAppointment;
+    return {
+      title: a?.title ?? "",
+      clientName: a?.clientName ?? selectedClient?.name ?? "",
+      duration: durationLabel(a?.duration),
+      appointmentType: a?.appointmentType || a?.purpose || a?.service || "Design Review",
+      location: a?.location || "Shop",
+      phone: a?.phone || a?.clientPhone || selectedClient?.phone || "",
+      email: a?.email || selectedClient?.email || "",
+    };
+  });
+  const [webErrors, setWebErrors] = useState({ title: "", clientName: "" });
+  const handleWebChange = (field: keyof AppointmentWebValues, value: string) => {
+    setWebValues((prev) => ({ ...prev, [field]: value }));
+    if (field === "title" || field === "clientName") setWebErrors((prev) => ({ ...prev, [field]: "" }));
+  };
+
   const [error, setError] = useState({
     clientName: "", clientPhone: "", clientId: "",
     date: "", time: "", type: "", status: "", notes: "", duration: "",
@@ -121,23 +130,38 @@ const EditAppointmentScreen = () => {
   const validateAppointmentForm = () => {
     const newErrors = { clientName: "", clientPhone: "", clientId: "", date: "", time: "", type: "", status: "", notes: "", duration: "" };
     let isValid = true;
-    if (!data.clientId) { newErrors.clientId = tx("auto.clientIsRequired_1c82"); isValid = false; }
-    if (!data.clientName.trim()) { newErrors.clientName = tx("auto.clientNameIsRequired_2cf1"); isValid = false; }
-    if (!data.clientPhone.trim()) { newErrors.clientPhone = tx("auto.clientPhoneIsRequired_85e2"); isValid = false; }
     if (!data.date) { newErrors.date = tx("auto.appointmentDateIsRequired_4832"); isValid = false; }
     else {
       const blockedText = blockedMessage(data.date, blocked);
       if (blockedText) { newErrors.date = blockedText; isValid = false; }
     }
-    if (!data.duration || data.duration < 1) { newErrors.duration = tx("auto.durationMustBeAtLeast_ffc2"); isValid = false; }
+    if (!webValues.title.trim()) { setWebErrors((prev) => ({ ...prev, title: tx("auto.pleaseFillInAllRequired_47aa") })); isValid = false; }
     setError(newErrors);
     return isValid;
   };
 
+  // What is saved: the same fields as the web (the date keeps its time for the mobile lists)
+  const buildPayload = () =>
+    ({
+      ...data,
+      title: webValues.title.trim(),
+      clientName: webValues.clientName.trim() || "Unknown Client",
+      clientPhone: webValues.phone.trim(),
+      phone: webValues.phone.trim(),
+      email: webValues.email.trim(),
+      time: webTime(data.date),
+      duration: webValues.duration,
+      purpose: webValues.appointmentType,
+      service: webValues.appointmentType,
+      appointmentType: webValues.appointmentType,
+      location: webValues.location,
+      notes: (data.notes || "").trim(),
+    }) as any;
+
   const handleEditAppointment = async () => {
     if (!validateAppointmentForm()) return;
     try {
-      await editAppointment(data.id, data);
+      await editAppointment(data.id, buildPayload());
       handleBack();
     } catch (err) {
       console.error("Failed to edit appointment", err);
@@ -185,6 +209,8 @@ const EditAppointmentScreen = () => {
                   <ChevronDown size={scale(20)} color={chevronColor} />
                 </Pressable>
               </View>
+
+              <AppointmentWebFields part="top" values={webValues} onChange={handleWebChange} errors={webErrors} />
 
               {/* date + time */}
               <View style={[styles.row, { gap: spacing(20) }]}>
@@ -235,34 +261,10 @@ const EditAppointmentScreen = () => {
                 />
               )}
 
-              {/* purpose */}
-              <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.purpose_a0fb")}<Text style={styles.red}> *</Text></Text>
-                <Pressable
-                  style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                  onPress={togglePurposeModal}
-                >
-                  <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>{CapitalizeFirstName(data.service)}</Text>
-                  <ChevronDown size={scale(20)} color={chevronColor} />
-                </Pressable>
-              </View>
+              <AppointmentWebFields part="details" values={webValues} onChange={handleWebChange} />
 
-              {/* duration + status */}
-              <View style={[styles.row, { gap: spacing(20) }]}>
-                <View style={[Styles.inputContainer, { flex: 1 }]}>
-                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.durationHr_44bd")}<Text style={styles.red}> *</Text></Text>
-                  <TextInput
-                    value={data.duration === 0 ? "" : data.duration.toString()}
-                    onChangeText={(text) => handleDataChange("duration", numberize(text))}
-                    placeholder="2"
-                    placeholderTextColor={placeholderColor}
-                    keyboardType="number-pad"
-                    style={inputStyle}
-                  />
-                  {error.duration ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.duration}</Text> : null}
-                </View>
 
-                <View style={[Styles.inputContainer, { flex: 1 }]}>
+                <View style={Styles.inputContainer}>
                   <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.status_bae7")}</Text>
                   <Pressable
                     style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
@@ -272,15 +274,14 @@ const EditAppointmentScreen = () => {
                     <ChevronDown size={scale(20)} color={chevronColor} />
                   </Pressable>
                 </View>
-              </View>
 
               {/* notes */}
               <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.notes_7044")}</Text>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.notesOptional_2fd5")}</Text>
                 <TextInput
                   value={data.notes}
                   onChangeText={(text) => handleDataChange("notes", text)}
-                  placeholder={tx("auto.addAnyAdditionalNotes_e8d8")}
+                  placeholder={tx("auto.addAnyAdditionalDetailsAbout_213f")}
                   placeholderTextColor={placeholderColor}
                   multiline
                   numberOfLines={20}
@@ -302,17 +303,9 @@ const EditAppointmentScreen = () => {
           handleOption={(client) => {
             setSelectedClient(client);
             setData((prev) => ({ ...prev, clientId: client.id, clientName: client.name, clientPhone: client.phone }));
+            setWebValues((prev) => ({ ...prev, clientName: client.name || "", phone: client.phone || "", email: client.email || "" }));
           }}
           onClose={() => setClientModal(false)}
-        />
-      )}
-      {purposeModal && (
-        <SelectFilterModal
-          data={PurposeList}
-          visible={purposeModal}
-          handleOption={(option) => { handleDataChange("service", option); handleDataChange("purpose", option); }}
-          selected={data.service}
-          onClose={() => setPurposeModal(false)}
         />
       )}
       {statusModal && (

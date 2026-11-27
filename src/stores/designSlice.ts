@@ -64,15 +64,12 @@ export const useDesignStore = create<DesignState>((set) => ({
 
   // ─── CREATE ────────────────────────────────────────────────────────────────
   async createDesign(payload) {
-    if (!payload.imageUrl) {
-      ShowToastMessage({ title: tx("auto.pleaseAddADesignImage_a84d"), preset: "error", haptic: "error" });
-      return;
-    }
+    // The image is optional, like on the web
     set({ loading: true });
     try {
       // If imageUrl is a local URI (not already on Cloudinary), upload it first
-      let imageUrl = payload.imageUrl;
-      if (!imageUrl.startsWith("https")) {
+      let imageUrl = payload.imageUrl || "";
+      if (imageUrl && !imageUrl.startsWith("https")) {
         // Strip the data:image/...;base64, prefix to get a usable URI
         const uri = imageUrl.startsWith("data:") ? imageUrl : imageUrl;
         imageUrl = await uploadDesignImageToCloudinary(uri);

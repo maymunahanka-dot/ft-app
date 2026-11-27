@@ -7,10 +7,10 @@ import { getCurrentUserEmail } from "@/src/lib/auth-utils";
 import { useClientStore } from "@/src/stores/clientSlice";
 import { Client } from "@/src/types/client";
 import { FormatDateToYYYYMMDD, scale, scaleFontSize, spacing } from "@/src/utils/random";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ChevronLeft } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -27,7 +27,12 @@ import { t as tx } from "@/src/i18n";
 
 const CreateClientScreen = () => {
   const { t: tx } = useTranslation();
+  // Opened with a clientId (the Edit button on a client's page) = edit that client
+  const { clientId } = useLocalSearchParams<{ clientId?: string }>();
+  const isEdit = !!clientId;
   const saveClient = useClientStore((state) => state.saveClient);
+  const editClient = useClientStore((state) => state.editClient);
+  const getClientById = useClientStore((state) => state.getClientById);
   const loading = useClientStore((state) => state.loading);
 
   const { isDark } = useTheme();
@@ -52,9 +57,29 @@ const CreateClientScreen = () => {
     userEmail: getCurrentUserEmail(),
     createdAt: "",
     notes: "",
+    address: "",
+    status: "Active",
   });
 
   const [error, setError] = useState({ name: "", phone: "", email: "" });
+
+  // Fill the form with the client being edited
+  useEffect(() => {
+    if (!clientId) return;
+    getClientById(String(clientId)).then((c) => {
+      if (!c) return;
+      setClientData((prev) => ({
+        ...prev,
+        id: c.id,
+        name: c.name ?? "",
+        email: c.email ?? "",
+        phone: c.phone ?? "",
+        address: c.address ?? "",
+        status: c.status || "Active",
+        notes: c.notes ?? "",
+      }));
+    });
+  }, [clientId, getClientById]);
 
   const handleDataChange = (field: keyof typeof clientData, value: string) => {
     setClientData({ ...clientData, [field]: value });
@@ -78,8 +103,11 @@ const CreateClientScreen = () => {
       newErrors.email = tx("auto.enterAValidEmailAddress_1577");
       isValid = false;
     }
-    if (!clientData.phone.trim() || clientData.phone.length < 11) {
-      newErrors.phone = tx("auto.enterAValid11Digit_a6bb");
+    if (!clientData.phone.trim()) {
+      newErrors.phone = tx("auto.phoneNumberIsRequired_f845");
+      isValid = false;
+    } else if (clientData.phone.trim().length < 6) {
+      newErrors.phone = tx("auto.pleaseEnterAValidPhone_4986");
       isValid = false;
     }
 
@@ -89,6 +117,27 @@ const CreateClientScreen = () => {
 
   const handleSaveClient = async () => {
     if (!validateForm()) return;
+    if (isEdit) {
+      try {
+        // Only the fields on this form, like the web edit
+        await editClient(
+          {
+            id: clientData.id || String(clientId),
+            name: clientData.name.trim(),
+            email: clientData.email.trim(),
+            phone: clientData.phone.replace(/[\s()-]/g, ""),
+            address: (clientData.address || "").trim(),
+            status: clientData.status || "Active",
+            notes: (clientData.notes || "").trim(),
+          } as Client,
+          clientData.phone,
+        );
+        router.replace({ pathname: "/protected/client/[id]", params: { id: clientData.id || String(clientId) } });
+      } catch (e) {
+        console.error("Error updating client", e);
+      }
+      return;
+    }
     try {
       await saveClient({
         ...clientData,
@@ -104,7 +153,10 @@ const CreateClientScreen = () => {
     }
   };
 
-  const handleBack = () => router.replace("/(tabs)/Clients");
+  const handleBack = () =>
+    isEdit
+      ? router.replace({ pathname: "/protected/client/[id]", params: { id: String(clientId) } })
+      : router.replace("/(tabs)/Clients");
 
   const inputStyle = [
     Styles.input,
@@ -130,7 +182,7 @@ const CreateClientScreen = () => {
             strokeWidth={1.5}
           />
         </HapticTab>
-        <Text style={[styles.title, { color: textColor }]}>{tx("auto.addNewClient_69d9")}</Text>
+        <Text style={[styles.title, { color: textColor }]}>{isEdit ? tx("auto.editClient_f618") : tx("auto.addNewClient_69d9")}</Text>
       </View>
 
       <View style={[styles.divider, { backgroundColor: dividerColor }]} />
@@ -195,10 +247,48 @@ const CreateClientScreen = () => {
               placeholderTextColor={placeholderColor}
               returnKeyType="done"
               keyboardType="number-pad"
-              maxLength={11}
+              maxLength={16}
               style={inputStyle}
             />
             {error.phone ? <Text style={styles.errorText}>{error.phone}</Text> : null}
+          </View>
+
+          {/* Address (optional, like the web) */}
+          <View style={Styles.inputContainer}>
+            <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.address_d70f")}</Text>
+            <TextInput
+              value={clientData.address}
+              onChangeText={(t) => handleDataChange("address", t)}
+              placeholder={tx("auto.enterClientSAddressOptional_5ed9")}
+              placeholderTextColor={placeholderColor}
+              returnKeyType="next"
+              style={inputStyle}
+            />
+          </View>
+
+          {/* Status: Active / Inactive */}
+          <View style={Styles.inputContainer}>
+            <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.status_bae7")}</Text>
+            <View style={styles.statusRow}>
+              {(["Active", "Inactive"] as const).map((s) => {
+                const on = clientData.status === s;
+                return (
+                  <HapticTab
+                    key={s}
+                    onPress={() => handleDataChange("status", s)}
+                    style={[
+                      styles.statusBtn,
+                      { borderColor: on ? Colors.primary : inputBorder, backgroundColor: on ? Colors.primary20 : inputBg },
+                    ]}
+                  >
+                    <View style={[styles.statusDot, { backgroundColor: s === "Active" ? "#16a34a" : "#9ca3af" }]} />
+                    <Text style={{ color: inputTextColor, fontFamily: on ? "medium" : "regular", fontSize: scaleFontSize(14) }}>
+                      {s === "Active" ? tx("auto.active_a733") : tx("auto.inactive_09af")}
+                    </Text>
+                  </HapticTab>
+                );
+              })}
+            </View>
           </View>
 
           {/* Notes */}
@@ -226,7 +316,7 @@ const CreateClientScreen = () => {
           </View>
 
           <View style={styles.btnWrapper}>
-            <PrimaryButton title={tx("auto.saveClient_1958")} onPress={handleSaveClient} loading={loading} />
+            <PrimaryButton title={isEdit ? tx("auto.saveChanges_fa29") : tx("auto.saveClient_1958")} onPress={handleSaveClient} loading={loading} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -282,5 +372,24 @@ const styles = StyleSheet.create({
   },
   btnWrapper: {
     marginTop: spacing(8),
+  },
+  statusRow: {
+    flexDirection: "row",
+    gap: spacing(10),
+  },
+  statusBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing(8),
+    height: 48,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
 });

@@ -12,6 +12,7 @@ import { LoyaltyMember } from "@/src/types/crm";
 import {
   CapitalizeFirstName,
   formatPrice,
+  GetDetailedDate,
   numberize,
   scale,
   scaleFontSize,
@@ -20,8 +21,9 @@ import {
 } from "@/src/utils/random";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ChevronDown, ChevronLeft } from "lucide-react-native";
+import { Calendar, ChevronDown, ChevronLeft } from "lucide-react-native";
 import { useState } from "react";
+import DatePicker from "react-native-date-picker";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -88,8 +90,13 @@ const CreateMemeberScreen = () => {
     level: "Bronze",
     points: 0,
     totalSpent: 0,
+    birthday: "",
+    notes: "",
     tailorId: getCurrentUserEmail(),
   });
+  // Tags are typed comma separated, like the web, and sent as a list
+  const [tagsText, setTagsText] = useState("");
+  const [showBirthdayPicker, setShowBirthdayPicker] = useState(false);
 
   const [error, setError] = useState({
     name: "",
@@ -143,7 +150,16 @@ const CreateMemeberScreen = () => {
     if (!validateForm()) return;
     try {
       console.log("hit in form trychatch", !validateForm());
-      const success = await addLoyaltyMember(data);
+      const tags = tagsText.split(",").map((t) => t.trim()).filter(Boolean);
+      const { birthday, ...rest } = data;
+      const success = await addLoyaltyMember({
+        ...rest,
+        email: data.email.trim().toLowerCase(),
+        notes: (data.notes || "").trim(),
+        ...(birthday ? { birthday } : {}),
+        ...(tags.length ? { tags } : {}),
+        lastActivity: new Date().toISOString(),
+      });
       if (success) {
         ShowToastMessage({
           title: tx("auto.memberCreatedSuccessfully_566b"),
@@ -158,7 +174,9 @@ const CreateMemeberScreen = () => {
   };
 
   const handleBack = () => {
-    router.back();
+    // No screen to go back to (e.g. the page was opened directly) → go to CRM
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/CRM");
   };
 
   return (
@@ -281,6 +299,60 @@ const CreateMemeberScreen = () => {
                   />
                   {error.totalSpent ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.totalSpent}</Text> : null}
                 </View>
+              </View>
+
+              {/* Birthday (optional) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.birthdayOptional_9d4b")}</Text>
+                <Pressable
+                  style={[Styles.input, { ...styles.gapRow, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
+                  onPress={() => setShowBirthdayPicker(true)}
+                >
+                  <Calendar size={scale(20)} color={chevronColor} />
+                  <Text style={[Styles.reg16, { color: data.birthday ? dropdownActiveColor : dropdownTextColor }]}>
+                    {data.birthday ? GetDetailedDate(data.birthday) : tx("auto.selectDate_b84a")}
+                  </Text>
+                </Pressable>
+                {showBirthdayPicker && (
+                  <DatePicker
+                    modal
+                    open={showBirthdayPicker}
+                    date={data.birthday ? new Date(data.birthday) : new Date()}
+                    mode="date"
+                    maximumDate={new Date()}
+                    onConfirm={(date) => {
+                      setShowBirthdayPicker(false);
+                      handleDataChange("birthday", date.toISOString());
+                    }}
+                    onCancel={() => setShowBirthdayPicker(false)}
+                  />
+                )}
+              </View>
+
+              {/* Tags (optional, comma separated) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.tagsOptional_24d2")}</Text>
+                <TextInput
+                  value={tagsText}
+                  onChangeText={setTagsText}
+                  placeholder={tx("auto.vipRegularNewCustomerComma_ba47")}
+                  placeholderTextColor={placeholderColor}
+                  autoCorrect={false}
+                  style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
+              </View>
+
+              {/* Notes (optional) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.notesOptional_2fd5")}</Text>
+                <TextInput
+                  value={data.notes}
+                  onChangeText={(text) => handleDataChange("notes", text)}
+                  placeholder={tx("auto.anyAdditionalNotesAboutThis_b6e0")}
+                  placeholderTextColor={placeholderColor}
+                  multiline
+                  style={[Styles.input, { height: 90, textAlignVertical: "top", paddingTop: spacing(15), paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
               </View>
 
               <View style={styles.button}>

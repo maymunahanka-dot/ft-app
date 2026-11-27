@@ -7,6 +7,8 @@ import { Colors } from "@/src/constants/theme";
 import { useTheme } from "@/src/context/ThemeContext";
 import { getCurrentUserEmail } from "@/src/lib/auth-utils";
 import { useCrmStore } from "@/src/stores/crmSlice";
+import { useInvoiceStore } from "@/src/stores/invoiceSlice";
+import { useOrderStore } from "@/src/stores/orderSlice";
 import { Client } from "@/src/types/client";
 import { ClientFeedback } from "@/src/types/crm";
 import {
@@ -21,13 +23,14 @@ import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import ImageUploadField from "@/src/components/shared/ImageUploadField";
 import { ChevronDown, ChevronLeft } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -36,11 +39,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
-import { t as tx } from "@/src/i18n";
+import { t as tx, tl } from "@/src/i18n";
 
 const STATUSLIST = [
   {
-    label: "Pending",
+    label: "Pending Review",
     value: "pending",
   },
   {
@@ -114,6 +117,27 @@ const CreateFeedbackScreen = () => {
   const toggleClientModal = () => setClientModal((prev) => !prev);
   const [statusModal, setStatusModal] = useState(false);
   const toggleStatusModal = () => setStatusModal((prev) => !prev);
+  const [orderModal, setOrderModal] = useState(false);
+  const [invoiceModal, setInvoiceModal] = useState(false);
+
+  // Orders and invoices to link the feedback to, like the web
+  const orders = useOrderStore((state) => state.orders);
+  const invoices = useInvoiceStore((state) => state.invoices);
+  useEffect(() => {
+    const me = getCurrentUserEmail();
+    useOrderStore.getState().getOrdersByTailor(me).catch(() => {});
+    useInvoiceStore.getState().getInvoicesByTailor(me).catch(() => {});
+  }, []);
+  const orderOptions = orders.map((o: any) => ({
+    value: String(o.orderNumber || o.id),
+    label: `${o.orderNumber || o.id} - ${o.productName || o.garmentDescription || o.description || "Order"}`,
+  }));
+  const invoiceOptions = invoices.map((i: any) => ({
+    value: String(i.invoiceNumber || i.id),
+    label: `${i.invoiceNumber || i.id} - \u20a6${Number(i.amount ?? i.total ?? 0).toLocaleString()}`,
+  }));
+  const orderPicked = (v?: string) => !!v && orderOptions.some((o) => o.value === v);
+  const invoicePicked = (v?: string) => !!v && invoiceOptions.some((o) => o.value === v);
 
   const [data, setData] = useState<ClientFeedback>({
     clientName: "",
@@ -130,7 +154,7 @@ const CreateFeedbackScreen = () => {
 
   const handleDataChange = (
     field: keyof typeof data,
-    value: string | number,
+    value: string | number | boolean,
   ) => {
     setData({ ...data, [field]: value });
     if (error[field as keyof typeof error]) {
@@ -189,7 +213,9 @@ const CreateFeedbackScreen = () => {
   };
 
   const handleBack = () => {
-    router.back();
+    // No screen to go back to (e.g. the page was opened directly) → go to CRM
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/CRM");
   };
 
   return (
@@ -306,7 +332,7 @@ const CreateFeedbackScreen = () => {
               {/* product */}
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>
-                  {tx("auto.productService_8b9c")}<Text style={styles.red}> *</Text>
+                  {tx("auto.productService_8b9c")}
                 </Text>
                 <TextInput
                   value={data.productName}
@@ -320,6 +346,60 @@ const CreateFeedbackScreen = () => {
                 {error.productName ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.productName}</Text> : null}
               </View>
 
+              {/* order (optional): pick one, or type the number */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.selectOrderOptional_7a00")}</Text>
+                <Pressable style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]} onPress={() => setOrderModal(true)}>
+                  <Text style={[Styles.reg16, { color: orderPicked(data.orderNumber) ? dropdownActiveColor : dropdownTextColor }]} numberOfLines={1}>
+                    {orderPicked(data.orderNumber)
+                      ? orderOptions.find((o) => o.value === data.orderNumber)?.label
+                      : tl("Select order")}
+                  </Text>
+                  <ChevronDown size={scale(20)} color={chevronColor} />
+                </Pressable>
+              </View>
+              {!orderPicked(data.orderNumber) && (
+                <View style={Styles.inputContainer}>
+                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.orderNumberManualEntry_4e78")}</Text>
+                  <TextInput
+                    value={data.orderNumber}
+                    onChangeText={(text) => handleDataChange("orderNumber", text)}
+                    placeholder={tx("auto.eGOrd2023001_6c4b")}
+                    placeholderTextColor={placeholderColor}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                  />
+                </View>
+              )}
+
+              {/* invoice (optional): pick one, or type the number */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.selectInvoiceOptional_f914")}</Text>
+                <Pressable style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]} onPress={() => setInvoiceModal(true)}>
+                  <Text style={[Styles.reg16, { color: invoicePicked(data.invoiceNumber) ? dropdownActiveColor : dropdownTextColor }]} numberOfLines={1}>
+                    {invoicePicked(data.invoiceNumber)
+                      ? invoiceOptions.find((o) => o.value === data.invoiceNumber)?.label
+                      : tl("Select invoice")}
+                  </Text>
+                  <ChevronDown size={scale(20)} color={chevronColor} />
+                </Pressable>
+              </View>
+              {!invoicePicked(data.invoiceNumber) && (
+                <View style={Styles.inputContainer}>
+                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.invoiceNumberManualEntry_c3dd")}</Text>
+                  <TextInput
+                    value={data.invoiceNumber}
+                    onChangeText={(text) => handleDataChange("invoiceNumber", text)}
+                    placeholder={tx("auto.eGInv2023001_6868")}
+                    placeholderTextColor={placeholderColor}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                  />
+                </View>
+              )}
+
               {/* status */}
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.status_bae7")}</Text>
@@ -328,10 +408,20 @@ const CreateFeedbackScreen = () => {
                   onPress={toggleStatusModal}
                 >
                   <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>
-                    {CapitalizeFirstName(data.status)}
+                    {tl(STATUSLIST.find((x) => x.value === data.status)?.label ?? CapitalizeFirstName(data.status))}
                   </Text>
                   <ChevronDown size={scale(20)} color={chevronColor} />
                 </Pressable>
+              </View>
+
+              {/* public review switch */}
+              <View style={[styles.row, { gap: spacing(12) }]}>
+                <Text style={[Styles.reg16, { color: dropdownActiveColor, flex: 1 }]}>{tx("auto.makeThisReviewPublic_63da")}</Text>
+                <Switch
+                  value={data.isPublic !== false}
+                  onValueChange={(v) => handleDataChange("isPublic", v)}
+                  trackColor={{ true: Colors.primary }}
+                />
               </View>
 
               <View style={styles.button}>
@@ -353,6 +443,24 @@ const CreateFeedbackScreen = () => {
             }));
           }}
           onClose={() => setClientModal(false)}
+        />
+      )}
+      {orderModal && (
+        <SelectFilterModal
+          data={[{ value: "", label: "Select order" }, ...orderOptions]}
+          visible={orderModal}
+          handleOption={(option) => handleDataChange("orderNumber", option)}
+          selected={data.orderNumber}
+          onClose={() => setOrderModal(false)}
+        />
+      )}
+      {invoiceModal && (
+        <SelectFilterModal
+          data={[{ value: "", label: "Select invoice" }, ...invoiceOptions]}
+          visible={invoiceModal}
+          handleOption={(option) => handleDataChange("invoiceNumber", option)}
+          selected={data.invoiceNumber}
+          onClose={() => setInvoiceModal(false)}
         />
       )}
       {statusModal && (

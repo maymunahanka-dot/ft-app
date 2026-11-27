@@ -19,7 +19,8 @@ interface ClientState {
   ): Promise<void>;
   getClientById(id: string): Promise<Client | null>;
   getClientsByTailor(tailorId: string): Promise<void>;
-  deleteClient(clientId: string): Promise<void>;
+  /** true when the client was deleted */
+  deleteClient(clientId: string): Promise<boolean>;
 }
 
 export const useClientStore = create<ClientState>((set, get) => ({
@@ -168,9 +169,11 @@ export const useClientStore = create<ClientState>((set, get) => ({
       set((state) => ({
         clients: state.clients.filter((c) => c.id !== clientId),
       }));
+      return true;
     } catch (error: any) {
       console.error("Error deleting client:", error);
       ShowToastMessage({ title: error.message ?? tx("auto.failedToDeleteClient_3989"), preset: "error", haptic: "error" });
+      return false;
     } finally {
       set({ loading: false });
     }

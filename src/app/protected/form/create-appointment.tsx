@@ -2,7 +2,6 @@ import { generateAppointmentId } from "@/src/components/appointment/utils";
 import PrimaryButton from "@/src/components/button/PrimaryButton";
 import SelectClientModal from "@/src/components/form/order/SelectClientModal";
 import { HapticTab } from "@/src/components/haptic-tab";
-import SelectFilterModal from "@/src/components/shared/modal/SelectFilterModal";
 import { Styles } from "@/src/constants/styles";
 import { Colors } from "@/src/constants/theme";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -11,10 +10,8 @@ import { useClientStore } from "@/src/stores/clientSlice";
 import { Appointment } from "@/src/types/appointment";
 import { Client } from "@/src/types/client";
 import {
-  CapitalizeFirstName,
   GetDetailedDate,
   GetDetailedTime,
-  numberize,
   scale,
   scaleFontSize,
   spacing,
@@ -39,20 +36,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { t as tx } from "@/src/i18n";
-
-const PurposeList = [
-  { label: "Consultation", value: "consultation" },
-  { label: "Measurement", value: "measurement" },
-  { label: "Fitting", value: "fitting" },
-  { label: "Delivery", value: "delivery" },
-  { label: "Alteration", value: "alteration" },
-];
-
-const apptStatusList = [
-  { label: "Pending", value: "pending" },
-  { label: "Completed", value: "completed" },
-  { label: "Cancelled", value: "cancelled" },
-];
+import AppointmentWebFields, { AppointmentWebValues, durationLabel, webTime } from "@/src/components/appointment/AppointmentWebFields";
 
 const CreateAppoinmentScreen = () => {
   const { t: tx } = useTranslation();
@@ -81,10 +65,6 @@ const CreateAppoinmentScreen = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [clientModal, setClientModal] = useState(false);
   const toggleClientModal = () => setClientModal((prev) => !prev);
-  const [purposeModal, setPurposeModal] = useState(false);
-  const togglePurposeModal = () => setPurposeModal((prev) => !prev);
-  const [statusModal, setStatusModal] = useState(false);
-  const toggleStatusModal = () => setStatusModal((prev) => !prev);
   const { blocked } = useBlockedDays();
   const [datePickerFor, setDatePickerFor] = useState<"date" | "time" | null>(null);
 
@@ -97,6 +77,7 @@ const CreateAppoinmentScreen = () => {
         clientName: foundClient.name,
         clientPhone: foundClient.phone,
       }));
+      setWebValues((prev) => ({ ...prev, clientName: foundClient.name || "", phone: foundClient.phone || "", email: foundClient.email || "" }));
     }
   }, [foundClient]);
 
@@ -116,6 +97,22 @@ const CreateAppoinmentScreen = () => {
     updatedAt: new Date().toISOString(),
   });
 
+  // Title, client, duration, type, location, phone and email, like the web
+  const [webValues, setWebValues] = useState<AppointmentWebValues>({
+    title: "",
+    clientName: "",
+    duration: "1hr",
+    appointmentType: "Design Review",
+    location: "Shop",
+    phone: "",
+    email: "",
+  });
+  const [webErrors, setWebErrors] = useState({ title: "", clientName: "" });
+  const handleWebChange = (field: keyof AppointmentWebValues, value: string) => {
+    setWebValues((prev) => ({ ...prev, [field]: value }));
+    if (field === "title" || field === "clientName") setWebErrors((prev) => ({ ...prev, [field]: "" }));
+  };
+
   const [error, setError] = useState({
     clientName: "", clientPhone: "", clientId: "",
     date: "", type: "", status: "", notes: "", duration: "",
@@ -129,23 +126,38 @@ const CreateAppoinmentScreen = () => {
   const validateAppointmentForm = () => {
     const newErrors = { clientName: "", clientPhone: "", clientId: "", date: "", type: "", status: "", notes: "", duration: "" };
     let isValid = true;
-    if (!data.clientId) { newErrors.clientId = tx("auto.clientIsRequired_1c82"); isValid = false; }
-    if (!data.clientName.trim()) { newErrors.clientName = tx("auto.clientNameIsRequired_2cf1"); isValid = false; }
-    if (!data.clientPhone.trim()) { newErrors.clientPhone = tx("auto.clientPhoneIsRequired_85e2"); isValid = false; }
     if (!data.date) { newErrors.date = tx("auto.appointmentDateIsRequired_4832"); isValid = false; }
     else {
       const blockedText = blockedMessage(data.date, blocked);
       if (blockedText) { newErrors.date = blockedText; isValid = false; }
     }
-    if (!data.duration || data.duration < 1) { newErrors.duration = tx("auto.durationMustBeAtLeast_ffc2"); isValid = false; }
+    if (!webValues.title.trim()) { setWebErrors((prev) => ({ ...prev, title: tx("auto.pleaseFillInAllRequired_47aa") })); isValid = false; }
     setError(newErrors);
     return isValid;
   };
 
+  // What is saved: the same fields as the web (the date keeps its time for the mobile lists)
+  const buildPayload = () =>
+    ({
+      ...data,
+      title: webValues.title.trim(),
+      clientName: webValues.clientName.trim() || "Unknown Client",
+      clientPhone: webValues.phone.trim(),
+      phone: webValues.phone.trim(),
+      email: webValues.email.trim(),
+      time: webTime(data.date),
+      duration: webValues.duration,
+      purpose: webValues.appointmentType,
+      service: webValues.appointmentType,
+      appointmentType: webValues.appointmentType,
+      location: webValues.location,
+      notes: (data.notes || "").trim(),
+    }) as any;
+
   const handleCreateAppt = async () => {
     if (!validateAppointmentForm()) return;
     try {
-      await createAppointment(data);
+      await createAppointment(buildPayload());
       handleBack();
     } catch (err) {
       console.error("Failed to create appointment", err);
@@ -193,6 +205,8 @@ const CreateAppoinmentScreen = () => {
                   <ChevronDown size={scale(20)} color={chevronColor} />
                 </Pressable>
               </View>
+
+              <AppointmentWebFields part="top" values={webValues} onChange={handleWebChange} errors={webErrors} />
 
               {/* date + time */}
               <View style={[styles.row, { gap: spacing(20) }]}>
@@ -242,52 +256,15 @@ const CreateAppoinmentScreen = () => {
                 />
               )}
 
-              {/* purpose */}
-              <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.purpose_a0fb")}<Text style={styles.red}> *</Text></Text>
-                <Pressable
-                  style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                  onPress={togglePurposeModal}
-                >
-                  <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>{CapitalizeFirstName(data.service)}</Text>
-                  <ChevronDown size={scale(20)} color={chevronColor} />
-                </Pressable>
-              </View>
-
-              {/* duration + status */}
-              <View style={[styles.row, { gap: spacing(20) }]}>
-                <View style={[Styles.inputContainer, { flex: 1 }]}>
-                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.durationHr_44bd")}<Text style={styles.red}> *</Text></Text>
-                  <TextInput
-                    value={data.duration === 0 ? "" : data.duration.toString()}
-                    onChangeText={(text) => handleDataChange("duration", numberize(text))}
-                    placeholder="2"
-                    placeholderTextColor={placeholderColor}
-                    keyboardType="number-pad"
-                    style={inputStyle}
-                  />
-                  {error.duration ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.duration}</Text> : null}
-                </View>
-
-                <View style={[Styles.inputContainer, { flex: 1 }]}>
-                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.status_bae7")}</Text>
-                  <Pressable
-                    style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                    onPress={toggleStatusModal}
-                  >
-                    <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>{CapitalizeFirstName(data.status)}</Text>
-                    <ChevronDown size={scale(20)} color={chevronColor} />
-                  </Pressable>
-                </View>
-              </View>
+              <AppointmentWebFields part="details" values={webValues} onChange={handleWebChange} />
 
               {/* notes */}
               <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.notes_7044")}</Text>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.notesOptional_2fd5")}</Text>
                 <TextInput
                   value={data.notes}
                   onChangeText={(text) => handleDataChange("notes", text)}
-                  placeholder={tx("auto.addAnyAdditionalNotes_e8d8")}
+                  placeholder={tx("auto.addAnyAdditionalDetailsAbout_213f")}
                   placeholderTextColor={placeholderColor}
                   multiline
                   numberOfLines={20}
@@ -309,26 +286,9 @@ const CreateAppoinmentScreen = () => {
           handleOption={(client) => {
             setSelectedClient(client);
             setData((prev) => ({ ...prev, clientId: client.id, clientName: client.name, clientPhone: client.phone }));
+            setWebValues((prev) => ({ ...prev, clientName: client.name || "", phone: client.phone || "", email: client.email || "" }));
           }}
           onClose={() => setClientModal(false)}
-        />
-      )}
-      {purposeModal && (
-        <SelectFilterModal
-          data={PurposeList}
-          visible={purposeModal}
-          handleOption={(option) => { handleDataChange("service", option); handleDataChange("purpose", option); }}
-          selected={data.service}
-          onClose={() => setPurposeModal(false)}
-        />
-      )}
-      {statusModal && (
-        <SelectFilterModal
-          data={apptStatusList}
-          visible={statusModal}
-          handleOption={(option) => handleDataChange("status", option)}
-          selected={data.status}
-          onClose={() => setStatusModal(false)}
         />
       )}
     </>

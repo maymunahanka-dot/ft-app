@@ -24,7 +24,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
-import { t as tx } from "@/src/i18n";
+import { t as tx, tl } from "@/src/i18n";
+import { categoryOf, paymentLabel } from "@/src/lib/transactionOptions";
 
 const TransactionDetailScreen = () => {
   const { t: tx } = useTranslation();
@@ -49,8 +50,8 @@ const TransactionDetailScreen = () => {
   const editBtnBg = isDark ? "rgba(255,255,255,0.12)" : Colors.black;
 
   const isExpense = transaction && transaction.type !== "income";
-  const sourceLabel = isExpense ? "Category" : "Source";
-  const source = isExpense ? (transaction as any)?.category : (transaction as any)?.source;
+  // Income and expenses both have a category, like the web (older income kept a "source")
+  const source = categoryOf(transaction);
   const totalColor = isExpense ? "#E7000B" : "rgba(0, 166, 62, 1)";
 
   const handleBack = () => router.replace("/(tabs)/Finance");
@@ -89,16 +90,28 @@ const TransactionDetailScreen = () => {
             <View style={styles.rowDetails}>
               <View style={styles.row}>
                 <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.referenceNumber_7419")}</Text>
-                <Text style={[styles.reg13, { color: valueColor }]}>{transaction?.id}</Text>
+                <Text style={[styles.reg13, { color: valueColor }]}>{(transaction as any)?.reference || transaction?.id}</Text>
               </View>
               <View style={styles.row}>
                 <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.transactionTime_fd82")}</Text>
                 <Text style={[styles.reg13, { color: valueColor }]}>{FormatOrderDate(transaction?.date ?? "")}</Text>
               </View>
               <View style={styles.row}>
-                <Text style={[styles.reg14, { color: labelColor }]}>{sourceLabel}</Text>
-                <Text style={[styles.reg13, { color: valueColor }]}>{CapitalizeFirstName(source)}</Text>
+                <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.category_a3c6")}</Text>
+                <Text style={[styles.reg13, { color: valueColor }]}>{tl(source)}</Text>
               </View>
+              {(transaction as any)?.paymentMethod ? (
+                <View style={styles.row}>
+                  <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.payment_b41a")}</Text>
+                  <Text style={[styles.reg13, { color: valueColor }]}>{tl(paymentLabel((transaction as any).paymentMethod))}</Text>
+                </View>
+              ) : null}
+              {(transaction as any)?.notes ? (
+                <View style={styles.row}>
+                  <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.notes_7044")}</Text>
+                  <Text style={[styles.reg13, { color: valueColor, flexShrink: 1, textAlign: "right" }]}>{(transaction as any).notes}</Text>
+                </View>
+              ) : null}
             </View>
 
             {/* amount breakdown */}

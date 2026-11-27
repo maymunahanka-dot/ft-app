@@ -84,6 +84,7 @@ const EditProfileScreen = () => {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [lga, setLga] = useState("");
   const [state, setState] = useState("");
   const [bio, setBio] = useState("");
@@ -107,6 +108,7 @@ const EditProfileScreen = () => {
         setFirstName(d.name?.split(" ")[0] ?? "");
         setLastName(d.name?.split(" ").slice(1).join(" ") ?? "");
         setPhone(d.phone ?? d.phoneNumber ?? "");
+        setAddress(d.address ?? "");
         setLga(d.lga ?? "");
         setState(d.state ?? "");
         setBio(d.bio ?? "");
@@ -117,6 +119,7 @@ const EditProfileScreen = () => {
           setFirstName(user.name?.split(" ")[0] ?? "");
           setLastName(user.name?.split(" ").slice(1).join(" ") ?? "");
           setPhone(user.phone ?? user.phoneNumber ?? "");
+          setAddress((user as any).address ?? "");
           setLga(user.lga ?? "");
           setState(user.state ?? "");
           setBio((user as any).bio ?? "");
@@ -182,6 +185,7 @@ const EditProfileScreen = () => {
         displayName: fullName,
         phone: phone.trim(),
         phoneNumber: phone.trim(),
+        address: address.trim(),
         lga: lga.trim(),
         state: state.trim(),
         bio: bio.trim(),
@@ -396,6 +400,20 @@ const EditProfileScreen = () => {
                     {errors.phone}
                   </Text>
                 ) : null}
+              </View>
+
+              {/* Address, like the web profile */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.address_d70f")}</Text>
+                <TextInput
+                  value={address}
+                  onChangeText={setAddress}
+                  placeholder={tx("auto.enterYourAddress_f565")}
+                  placeholderTextColor={placeholderColor}
+                  textContentType="fullStreetAddress"
+                  returnKeyType="next"
+                  style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
               </View>
 
               <View style={Styles.inputContainer}>

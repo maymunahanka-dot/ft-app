@@ -7,6 +7,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { generateExpenseId, generateIncomeId } from "@/src/lib/finance";
 import { useDisplayCurrency } from "@/src/hooks/useDisplayCurrency";
 import { useFinanceStore } from "@/src/stores/financeSlice";
+import { PAYMENT_METHODS, paymentLabel, TRANSACTION_CATEGORIES } from "@/src/lib/transactionOptions";
 import { Expense, Income, TransactionType } from "@/src/types/finance";
 import {
   CapitalizeFirstName,
@@ -48,26 +49,9 @@ const Types = [
   { label: "Expenses", value: "expense" },
 ];
 
-const CategoryList = [
-  { label: "Materials", value: "materials" },
-  { label: "Rent", value: "rent" },
-  { label: "Utilities", value: "utilities" },
-  { label: "Equipment", value: "equipment" },
-  { label: "Marketing", value: "marketing" },
-  { label: "Transportation", value: "transportation" },
-  { label: "Meals", value: "meals" },
-  { label: "Insurance", value: "insurance" },
-  { label: "Taxes", value: "taxes" },
-  { label: "Other", value: "other" },
-];
-
-const sourceList = [
-  { label: "Order Payment", value: "order_payment" },
-  { label: "Deposit", value: "deposit" },
-  { label: "Alteration", value: "alteration" },
-  { label: "Consultation", value: "consultation" },
-  { label: "Other", value: "other" },
-];
+// Same category and payment lists as the web, for both income and expenses
+const CategoryList = TRANSACTION_CATEGORIES;
+const PaymentList = PAYMENT_METHODS;
 
 const parseAmount = (value: string) => {
   if (!value) return NaN;
@@ -95,34 +79,32 @@ const CreateTransactionScreen = () => {
   const inactiveBorder = isDark ? "rgba(255,255,255,0.12)" : "rgba(229, 231, 235, 1)";
   const inactiveText = isDark ? "rgba(100,100,100,1)" : "rgba(160, 160, 160, 1)";
 
-  const [sourceModal, setSourceModal] = useState(false);
-  const toggleSourceModal = () => setSourceModal((prev) => !prev);
+  const [paymentModal, setPaymentModal] = useState(false);
   const [categoryModal, setCategoryModal] = useState(false);
   const toggleCategoryModal = () => setCategoryModal((prev) => !prev);
   const [showPicker, setShowPicker] = useState(false);
 
   const [selectedType, setSelectedType] = useState<TransactionType>("expense");
-  const [transaction, setTransaction] = useState<Income & Expense>({
+  const [transaction, setTransaction] = useState<any>({
     id: "", description: "", type: selectedType, amount: 0,
-    source: "deposit", category: "materials",
+    category: "", paymentMethod: "Cash", reference: "",
     date: new Date().toISOString(), notes: "", userEmail: "", createdAt: "", updatedAt: "",
   });
 
-  const [error, setError] = useState({ amount: "", category: "", source: "", date: "", description: "" });
+  const [error, setError] = useState({ amount: "", category: "", date: "", description: "" });
 
-  const handleDataChange = (field: keyof typeof transaction, value: string | number) => {
+  const handleDataChange = (field: string, value: string | number) => {
     setTransaction({ ...transaction, [field]: value });
     if (error[field as keyof typeof error]) setError((prev) => ({ ...prev, [field]: "" }));
   };
 
   const validateForm = () => {
     let isValid = true;
-    const newErrors = { amount: "", category: "", source: "", date: "", description: "" };
+    const newErrors = { amount: "", category: "", date: "", description: "" };
     const amount = parseAmount(transaction.amount.toString());
     if (isNaN(amount) || amount <= 0) { newErrors.amount = tx("auto.enterAValidAmount_a45a"); isValid = false; }
     if (!transaction.description.trim()) { newErrors.description = tx("auto.descriptionIsRequired_b817"); isValid = false; }
-    if (selectedType === "income" && !transaction.source) { newErrors.source = tx("auto.sourceIsRequired_c740"); isValid = false; }
-    if (selectedType === "expense" && !transaction.category) { newErrors.category = tx("auto.categoryIsRequired_eb1a"); isValid = false; }
+    if (!transaction.category) { newErrors.category = tx("auto.categoryIsRequired_eb1a"); isValid = false; }
     setError(newErrors);
     return isValid;
   };
@@ -132,16 +114,19 @@ const CreateTransactionScreen = () => {
     const isIncome = selectedType === "income";
     const amount = toNaira(parseAmount(transaction.amount.toString())) ?? 0;
     const now = new Date().toISOString();
-    const { source, category, ...rest } = transaction;
     try {
       const normalizedType = (selectedType.charAt(0).toUpperCase() + selectedType.slice(1)) as TransactionType;
       const payload: Income | Expense = {
-        ...rest,
-        ...(isIncome ? { source } : { category }),
+        ...transaction,
         id: isIncome ? generateIncomeId() : generateExpenseId(),
         type: normalizedType, amount,
+        description: transaction.description.trim(),
+        notes: (transaction.notes || "").trim(),
+        // Like the web: a reference is made up when none is typed
+        reference: transaction.reference.trim() || `TXN-${Date.now().toString().slice(-6)}`,
         userEmail: "",
-        date: now, createdAt: now, updatedAt: now,
+        // Keep the date that was picked (it used to be replaced by today)
+        date: transaction.date || now, createdAt: now, updatedAt: now,
       };
       await saveTransaction(payload as any, selectedType as any);
       handleBack();
@@ -220,24 +205,17 @@ const CreateTransactionScreen = () => {
                 {error.amount ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.amount}</Text> : null}
               </View>
 
-              {/* category or source */}
-              {selectedType === "expense" ? (
-                <View style={Styles.inputContainer} key="expense">
-                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.category_a3c6")}<Text style={styles.red}> *</Text></Text>
-                  <Pressable style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]} onPress={toggleCategoryModal}>
-                    <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>{CapitalizeFirstName(transaction.category)}</Text>
-                    <ChevronDown size={scale(20)} color={chevronColor} />
-                  </Pressable>
-                </View>
-              ) : (
-                <View style={Styles.inputContainer} key="income">
-                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.source_6da1")}<Text style={styles.red}> *</Text></Text>
-                  <Pressable style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]} onPress={toggleSourceModal}>
-                    <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>{CapitalizeFirstName(transaction.source)}</Text>
-                    <ChevronDown size={scale(20)} color={chevronColor} />
-                  </Pressable>
-                </View>
-              )}
+              {/* category (same list for income and expenses, like the web) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.category_a3c6")}<Text style={styles.red}> *</Text></Text>
+                <Pressable style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]} onPress={toggleCategoryModal}>
+                  <Text style={[Styles.reg16, { color: transaction.category ? dropdownActiveColor : placeholderColor }]}>
+                    {transaction.category ? tl(transaction.category) : tx("auto.selectCategory_a2a5")}
+                  </Text>
+                  <ChevronDown size={scale(20)} color={chevronColor} />
+                </Pressable>
+                {error.category ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.category}</Text> : null}
+              </View>
 
               {/* date */}
               <View style={Styles.inputContainer}>
@@ -276,6 +254,41 @@ const CreateTransactionScreen = () => {
                 {error.description ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{tl(error.description)}</Text> : null}
               </View>
 
+              {/* payment method */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.payment_b41a")}</Text>
+                <Pressable style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]} onPress={() => setPaymentModal(true)}>
+                  <Text style={[Styles.reg16, { color: dropdownActiveColor }]}>{tl(paymentLabel(transaction.paymentMethod))}</Text>
+                  <ChevronDown size={scale(20)} color={chevronColor} />
+                </Pressable>
+              </View>
+
+              {/* reference number */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.referenceNumberOptional_3376")}</Text>
+                <TextInput
+                  value={transaction.reference}
+                  onChangeText={(text) => handleDataChange("reference", text)}
+                  placeholder={tx("auto.enterReferenceNumber_30d8")}
+                  placeholderTextColor={placeholderColor}
+                  autoCorrect={false}
+                  style={inputStyle}
+                />
+              </View>
+
+              {/* notes */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.notesOptional_2fd5")}</Text>
+                <TextInput
+                  value={transaction.notes}
+                  onChangeText={(text) => handleDataChange("notes", text)}
+                  placeholder={tx("auto.addAnyAdditionalNotes_e8d8")}
+                  placeholderTextColor={placeholderColor}
+                  multiline
+                  style={[Styles.input, { height: 90, textAlignVertical: "top", paddingTop: spacing(15), paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
+              </View>
+
               <View style={styles.button}>
                 <PrimaryButton title={tx("auto.addTransaction_ea77")} onPress={handleSaveTransaction} loading={loading} />
               </View>
@@ -287,8 +300,8 @@ const CreateTransactionScreen = () => {
       {categoryModal && (
         <SelectFilterModal data={CategoryList} visible={categoryModal} handleOption={(o) => handleDataChange("category", o)} selected={transaction.category} onClose={() => setCategoryModal(false)} />
       )}
-      {sourceModal && (
-        <SelectFilterModal data={sourceList} visible={sourceModal} handleOption={(o) => handleDataChange("source", o)} selected={transaction.source} onClose={() => setSourceModal(false)} />
+      {paymentModal && (
+        <SelectFilterModal data={PaymentList} visible={paymentModal} handleOption={(o) => handleDataChange("paymentMethod", o)} selected={transaction.paymentMethod} onClose={() => setPaymentModal(false)} />
       )}
     </>
   );

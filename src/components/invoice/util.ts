@@ -128,6 +128,10 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
   const bankName = brandSetting?.bankName ?? "";
   const accountNumber = brandSetting?.accountNumber ?? "";
   const accountName = brandSetting?.accountName ?? "";
+  // Brand main color for the item table header, like the web invoice (dark gray if unset or not a valid color)
+  const brandColor = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(brandSetting?.primaryColor || "").trim())
+    ? String(brandSetting?.primaryColor).trim()
+    : "#1f2937";
 
   return `
     <!DOCTYPE html>
@@ -235,7 +239,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
           margin-bottom: 32px;
         }
         thead tr {
-          background-color: #1f2937;
+          background-color: ${brandColor};
           color: white;
         }
         th {

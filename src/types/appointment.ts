@@ -17,7 +17,7 @@ export type Appointment = {
   purpose: AppointmentType;
   status: AppointmentStatus;
   notes: string;
-  duration: number;
+  duration: number | string; // the web saves "1hr", "1.5hr"…; older mobile records a number of hours
   userEmail: string;
   createdAt: string;
   updatedAt: string;

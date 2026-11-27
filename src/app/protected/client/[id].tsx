@@ -15,7 +15,7 @@ import { useInvoiceStore } from "@/src/stores/invoiceSlice";
 import { Measurement, useMeasurementStore } from "@/src/stores/measurementSlice";
 import { useOrderStore } from "@/src/stores/orderSlice";
 import { Client } from "@/src/types/client";
-import { scale, scaleFontSize, spacing } from "@/src/utils/random";
+import { scale, scaleFontSize, ShowToastMessage, spacing } from "@/src/utils/random";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -550,6 +550,8 @@ const ClientDetailsScreen = () => {
   const tabBorder = isDark ? "rgba(255,255,255,0.06)" : "transparent";
 
   const getClientById = useClientStore((state) => state.getClientById);
+  const deleteClient = useClientStore((state) => state.deleteClient);
+  const deleting = useClientStore((state) => state.loading);
   const [client, setClient] = useState<Client | undefined>(undefined);
   const [loadingClient, setLoadingClient] = useState(true);
 
@@ -580,6 +582,33 @@ const ClientDetailsScreen = () => {
       getMeasurements(client.email);
     }
   }, [selectedTab, client?.email]);
+
+  // Delete the client after a confirmation; orders, invoices and designs are kept
+  const handleDeleteClient = () => {
+    if (!client) return;
+    const run = async () => {
+      const ok = await deleteClient(client.id || clientId);
+      if (ok) {
+        ShowToastMessage({ title: tx("auto.clientDeleted_c1d2"), preset: "done", haptic: "success" });
+        router.replace("/(tabs)/Clients");
+      }
+    };
+    if (Platform.OS === "web") {
+      // Alert.alert is a no-op on web
+      if (window.confirm(`${tx("tpl.deleteNamed", { name: client.name })}
+
+${tx("auto.deleteClientWarning_c1d1")}`)) run();
+      return;
+    }
+    Alert.alert(
+      tx("tpl.deleteNamed", { name: client.name }),
+      tx("auto.deleteClientWarning_c1d1"),
+      [
+        { text: tx("auto.cancel_77df"), style: "cancel" },
+        { text: tx("auto.delete_f6fd"), style: "destructive", onPress: run },
+      ],
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: bg, paddingTop: top }]}>
@@ -635,6 +664,19 @@ const ClientDetailsScreen = () => {
             />
             <Text style={[Styles.reg14, { lineHeight: 20, color: subText }]}>
               {tx("auto.appt_e94b")}
+            </Text>
+          </HapticTab>
+
+          {/* Delete client */}
+          <HapticTab
+            style={styles.gapRow}
+            onPress={handleDeleteClient}
+            disabled={!client || deleting}
+            accessibilityLabel={tx("auto.deleteClient_c1d0")}
+          >
+            <Trash2 size={scale(17)} color="rgba(231, 0, 11, 1)" />
+            <Text style={[Styles.reg14, { lineHeight: 20, color: "rgba(231, 0, 11, 1)" }]}>
+              {tx("auto.delete_f6fd")}
             </Text>
           </HapticTab>
         </View>

@@ -530,6 +530,19 @@ export const ShowToastMessage = (option: ToastOptions) => {
   });
 };
 
+/** Typed text → number for number boxes: ignores stray characters, never NaN (empty → 0) */
+export const toNumberInput = (text: string): number => {
+  const cleaned = String(text ?? "").replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Number → text for a number box: 0, empty or invalid show as an empty box (not "NaN") */
+export const numberInputValue = (value: unknown): string => {
+  const n = Number(value);
+  return Number.isFinite(n) && n !== 0 ? String(n) : "";
+};
+
 export const numberize = (value: string): number => {
   const cleaned = value.replace(/[^0-9.]/g, "");
   return Number(cleaned);

@@ -14,17 +14,14 @@ import { useOrderStore } from "@/src/stores/orderSlice";
 import { Client } from "@/src/types/client";
 import { Order } from "@/src/types/Order";
 import {
-  CapitalizeFirstName,
   extractClientMeasurements,
-  FormatDateToYYYYMMDD,
-  GetDetailedDate,
   scale,
   scaleFontSize,
   spacing,
 } from "@/src/utils/random";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Calendar, ChevronDown, ChevronLeft } from "lucide-react-native";
+import { ChevronDown, ChevronLeft, Plus, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -37,72 +34,69 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateField from "@/src/components/shared/DateField";
 
 import { useTranslation } from "react-i18next";
-import { t as tx } from "@/src/i18n";
+import { t as tx, tl } from "@/src/i18n";
 
-const orderStatusList = [
-  {
-    label: "Pending",
-    value: "pending",
-  },
-  {
-    label: "Confirmed",
-    value: "confirmed",
-  },
-  {
-    label: "In Progress",
-    value: "in-progress",
-  },
-  {
-    label: "Completed",
-    value: "completed",
-  },
-  {
-    label: "Delivered",
-    value: "delivered",
-  },
-  {
-    label: "Cancelled",
-    value: "cancelled",
-  },
+// Same choices as the web order form (NewOrderPanel)
+const ORDER_TYPES = [
+  { value: "wedding_gown", label: "Wedding Gown" },
+  { value: "evening_dress", label: "Evening Dress" },
+  { value: "casual_wear", label: "Casual Wear" },
+  { value: "traditional_wear", label: "Traditional Wear" },
+  { value: "suit", label: "Suit" },
+  { value: "alterations", label: "Alterations" },
+  { value: "custom_design", label: "Custom Design" },
 ];
 
-const orderGarmentTypeList = [
-  {
-    label: "Shirt",
-    value: "shirt",
-  },
-  {
-    label: "Trouser",
-    value: "trouser",
-  },
-  {
-    label: "Suit",
-    value: "suit",
-  },
-  {
-    label: "Blouse",
-    value: "blouse",
-  },
-  {
-    label: "Skirt",
-    value: "skirt",
-  },
-  {
-    label: "Jacket",
-    value: "jacket",
-  },
-  {
-    label: "Traditional",
-    value: "traditional",
-  },
-  {
-    label: "Other",
-    value: "other",
-  },
+const FABRIC_TYPES = [
+  { value: "silk", label: "Silk" },
+  { value: "satin", label: "Satin" },
+  { value: "chiffon", label: "Chiffon" },
+  { value: "lace", label: "Lace" },
+  { value: "cotton", label: "Cotton" },
+  { value: "wool", label: "Wool" },
+  { value: "polyester", label: "Polyester" },
+  { value: "tulle", label: "Tulle" },
+  { value: "organza", label: "Organza" },
 ];
+
+// The web saves the order type as one of the design categories
+const orderTypeToCategory = (orderType: string) => {
+  switch (orderType) {
+    case "wedding_gown":
+    case "evening_dress":
+      return "Dresses";
+    case "casual_wear":
+      return "Tops";
+    case "traditional_wear":
+    case "suit":
+      return "Uniforms";
+    default:
+      return "Others";
+  }
+};
+
+type MeasurementRow = { id: number; field: string; value: string };
+type ExtraItem = { id: number; name: string; price: string };
+
+const num = (v: string) => {
+  const n = parseFloat(String(v).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+};
+
+let rowId = Date.now();
+const nextId = () => ++rowId;
+
+/** Client measurements (an object) → editable rows; empty values are left out */
+const measurementRows = (client?: Client | null): MeasurementRow[] => {
+  const m = client ? (extractClientMeasurements(client) as Record<string, unknown>) : {};
+  const rows = Object.entries(m || {})
+    .filter(([k, v]) => k !== "notes" && v !== undefined && v !== null && String(v).trim() !== "" && !isNaN(parseFloat(String(v))))
+    .map(([field, value]) => ({ id: nextId(), field, value: String(value) }));
+  return rows.length ? rows : [{ id: nextId(), field: "", value: "" }];
+};
 
 const CreateOrderScreen = () => {
   const { t: tx } = useTranslation();
@@ -133,757 +127,487 @@ const CreateOrderScreen = () => {
   const summaryBoxBorder = isDark ? "rgba(120,90,0,0.3)" : "rgba(254, 230, 133, 0.3)";
   const summaryTitleColor = isDark ? "rgba(255,190,80,1)" : "rgba(123, 51, 6, 1)";
 
+  const inputStyle = [
+    Styles.input,
+    { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor },
+  ];
+  const dropStyle = [Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }];
+  const errorText = (msg?: string) =>
+    msg ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{msg}</Text> : null;
+
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [clientModal, setClientModal] = useState(false);
-  const toggleClientModal = () => setClientModal((prev) => !prev);
+  const [picker, setPicker] = useState<"orderType" | "fabric" | null>(null);
 
-  const [statusModal, setStatusModal] = useState(false);
-  const toggleStatusModal = () => setStatusModal((prev) => !prev);
-
-  const [typeModal, setTypeModal] = useState(false);
-  const toggleTypeModal = () => setTypeModal((prev) => !prev);
-
-  const [showPicker, setShowPicker] = useState(false);
-
-  const [orderData, setOrderData] = useState<Order>({
-    id: GenerateOrderId(),
+  const [form, setForm] = useState({
     clientName: "",
+    clientEmail: "",
     clientPhone: "",
-    clientId: "",
-    orderDate: "",
-    status: "in-progress",
-    specialInstructions: "",
-    garmentDescription: "",
-    garmentType: "blouse",
-    deposit: 0,
-    price: 0,
-    color: "",
-    quantity: 1,
+    orderType: "",
+    designStyleName: "",
     fabric: "",
-    dueDate: "",
-    measurements: {
-      chest: "",
-      hips: "",
-      length: "",
-      notes: "",
-      shoulder: "",
-      sleeveLength: "",
-      waist: "",
-      blouseLength: "",
-      shirtLength: "",
-      skirtLength: "",
-      trouserLength: "",
-    },
-    balance: 0,
-    paymentStatus: "unpaid",
-    tailorId: getCurrentUserEmail(),
-    userEmail: getCurrentUserEmail(),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  });
-
-  const [error, setError] = useState({
-    clientName: "",
-    clientPhone: "",
-    orderDate: "",
-    status: "",
-    garmentDescription: "",
-    garmentType: "",
-    deposit: "",
-    price: "",
     quantity: "",
     dueDate: "",
-    balance: "",
+    basePrice: "",
+    depositPaid: "",
+    specialInstructions: "",
   });
+  const [measurements, setMeasurements] = useState<MeasurementRow[]>([{ id: nextId(), field: "", value: "" }]);
+  const [extraItems, setExtraItems] = useState<ExtraItem[]>([]);
+  const [error, setError] = useState<Record<string, string>>({});
 
-  const handleDataChange = (
-    field: keyof typeof orderData,
-    value: string | number,
-  ) => {
-    setOrderData({ ...orderData, [field]: value });
-    if (error[field as keyof typeof error]) {
-      setError((prev) => ({ ...prev, [field]: "" }));
-    }
+  const setField = (field: keyof typeof form, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (error[field]) setError((prev) => ({ ...prev, [field]: "" }));
   };
 
-  const handleMeasurementUpdate = (
-    field: keyof Order["measurements"],
-    value: string,
-  ) => {
-    setOrderData({
-      ...orderData,
-      measurements: {
-        ...orderData.measurements,
-        [field]: value,
-      },
-    });
+  const pickClient = (client: Client) => {
+    setSelectedClient(client);
+    setForm((prev) => ({
+      ...prev,
+      clientName: client?.name || "",
+      clientEmail: client?.email || "",
+      clientPhone: client?.phone || "",
+    }));
+    setMeasurements(measurementRows(client));
+    setError((prev) => ({ ...prev, clientName: "", clientEmail: "", clientPhone: "" }));
   };
 
-  const totalAmount = orderData.price * orderData.quantity;
+  // Opened from a client's page
+  useEffect(() => {
+    if (foundClient && !selectedClient) pickClient(foundClient);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foundClient]);
+
+  const itemsTotal = extraItems.reduce((sum, item) => sum + num(item.price), 0);
+  const totalAmount = num(form.basePrice) + itemsTotal;
+  const deposit = num(form.depositPaid);
 
   const validateForm = () => {
-    const newErrors = {
-      clientName: "",
-      clientPhone: "",
-      orderDate: "",
-      status: "",
-      garmentDescription: "",
-      garmentType: "",
-      deposit: "",
-      price: "",
-      quantity: "",
-      dueDate: "",
-      balance: "",
-    };
-
-    let isValid = true;
-
-    // Client
-    if (!orderData.clientName.trim()) {
-      newErrors.clientName = tx("auto.clientNameIsRequired_2cf1");
-      isValid = false;
-    }
-
-    if (!orderData.clientPhone.trim()) {
-      newErrors.clientPhone = tx("auto.clientPhoneIsRequired_85e2");
-      isValid = false;
-    }
-
-    // Garment
-    if (!orderData.garmentDescription.trim()) {
-      newErrors.garmentDescription = tx("auto.designStyleNameIsRequired_8df7");
-      isValid = false;
-    }
-
-    // Quantity
-    if (!orderData.quantity || orderData.quantity < 1) {
-      newErrors.quantity = tx("auto.quantityMustBeAtLeast_1382");
-      isValid = false;
-    }
-
-    // Due date
-    if (!orderData.dueDate) {
-      newErrors.dueDate = tx("auto.deliveryDateIsRequired_c596");
-      isValid = false;
-    }
-
-    // Price
-    if (!orderData.price || orderData.price <= 0) {
-      newErrors.price = tx("auto.basePriceMustBeGreater_b892");
-      isValid = false;
-    }
-
-    // Deposit
-    const totalAmount = orderData.price * orderData.quantity;
-
-    if (orderData.deposit < 0) {
-      newErrors.deposit = tx("auto.depositCannotBeNegative_d7f8");
-      isValid = false;
-    }
-
-    if (orderData.deposit > totalAmount) {
-      newErrors.deposit = tx("auto.depositCannotBeGreaterThan_5b85");
-      isValid = false;
-    }
-
-    // Update error state once
-    setError(newErrors);
-
-    return isValid;
+    const e: Record<string, string> = {};
+    // Picking a client is optional; without one, the client's details are required
+    if (!selectedClient && !form.clientName.trim()) e.clientName = tx("auto.clientNameIsRequiredWhen_03b7");
+    if (!selectedClient && !form.clientEmail.trim()) e.clientEmail = tx("auto.clientEmailIsRequiredWhen_f67d");
+    if (!selectedClient && !form.clientPhone.trim()) e.clientPhone = tx("auto.clientPhoneIsRequiredWhen_e348");
+    if (!form.orderType) e.orderType = tx("auto.orderTypeIsRequired_09e1");
+    if (!form.designStyleName.trim()) e.designStyleName = tx("auto.designStyleNameIsRequired_8df7");
+    if (!form.fabric) e.fabric = tx("auto.fabricTypeIsRequired_526b");
+    if (!form.quantity || num(form.quantity) <= 0) e.quantity = tx("auto.validQuantityIsRequired_3cb2");
+    if (!form.dueDate) e.dueDate = tx("auto.deliveryDateIsRequired_c596");
+    if (!form.basePrice || num(form.basePrice) <= 0) e.basePrice = tx("auto.validBasePriceIsRequired_ecd5");
+    if (deposit < 0) e.depositPaid = tx("auto.depositCannotBeNegative_d7f8");
+    else if (deposit > totalAmount) e.depositPaid = tx("auto.depositCannotBeGreaterThan_5b85");
+    setError(e);
+    return Object.keys(e).length === 0;
   };
 
   const handleCreateOrder = async () => {
     if (!validateForm() || blockUntilRate()) return;
 
     try {
-      const unitPrice = toNaira(orderData.price) ?? 0;
-      const deposit = toNaira(orderData.deposit) ?? 0;
-      const payload: Order = {
-        ...orderData,
-        price: unitPrice,
-        deposit,
-        clientId: selectedClient ? selectedClient.id : "",
-        balance: unitPrice * orderData.quantity - deposit,
-        paymentStatus:
-          orderData.deposit >= orderData.price * orderData.quantity
-            ? "paid"
-            : orderData.deposit > 0
-              ? "partial"
-              : "unpaid",
-      };
+      const preparedItems = extraItems
+        .filter((item) => item.name.trim() && item.price !== "")
+        .map((item) => ({ name: item.name.trim(), price: toNaira(num(item.price)) ?? 0 }));
+      const base = toNaira(num(form.basePrice)) ?? 0;
+      const depositNaira = toNaira(deposit) ?? 0;
+      const totalPrice = base + preparedItems.reduce((sum, item) => sum + item.price, 0);
+
+      // Measurements are saved as { field: number }, like the web
+      const savedMeasurements: Record<string, number> = {};
+      measurements.forEach(({ field, value }) => {
+        const n = parseFloat(value);
+        if (field.trim() && value.trim() && !isNaN(n)) savedMeasurements[field.trim()] = n;
+      });
+
+      const now = new Date().toISOString();
+      const payload = {
+        id: GenerateOrderId(),
+        clientId: selectedClient?.id || "",
+        clientName: form.clientName.trim(),
+        clientPhone: form.clientPhone.trim(),
+        clientEmail: form.clientEmail.trim(),
+        garmentType: orderTypeToCategory(form.orderType),
+        garmentDescription: form.designStyleName.trim(),
+        name: form.designStyleName.trim(),
+        fabric: form.fabric,
+        color: "",
+        quantity: num(form.quantity) || 1,
+        measurements: savedMeasurements,
+        dueDate: form.dueDate,
+        orderDate: now,
+        basePrice: base,
+        additionalItems: preparedItems,
+        price: totalPrice,
+        deposit: depositNaira,
+        depositPaid: depositNaira,
+        balance: totalPrice - depositNaira,
+        balanceDue: totalPrice - depositNaira,
+        specialInstructions: form.specialInstructions.trim(),
+        status: "in-progress",
+        paymentStatus: depositNaira >= totalPrice ? "paid" : depositNaira > 0 ? "partial" : "unpaid",
+        tailorId: getCurrentUserEmail(),
+        userEmail: getCurrentUserEmail(),
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as Order;
 
       await createOrder(payload);
       handleBack();
-    } catch (error) {
-      console.error("Error creating order", error);
+    } catch (err) {
+      console.error("Error creating order", err);
     }
   };
-
-  useEffect(() => {
-    if (foundClient) {
-      setSelectedClient(foundClient);
-      setOrderData((prev) => ({
-        ...prev,
-        clientId: foundClient?.id,
-        clientName: foundClient?.name,
-        clientPhone: foundClient?.phone,
-        measurements: {
-          ...prev.measurements,
-          ...extractClientMeasurements(foundClient),
-        },
-      }));
-    }
-  }, [foundClient, orderData.measurements]);
 
   const handleBack = () => {
     router.replace("/(tabs)/Orders");
   };
 
+  const optionLabel = (list: { value: string; label: string }[], value: string) =>
+    list.find((o) => o.value === value)?.label ?? "";
+
   return (
     <>
-      <View
-        style={{ flex: 1, paddingTop: top, backgroundColor: bg }}
-      >
+      <View style={{ flex: 1, paddingTop: top, backgroundColor: bg }}>
         <StatusBar style={isDark ? "light" : "dark"} />
 
         <View style={styles.header}>
-          <HapticTab
-            style={{
-              width: 32,
-              aspectRatio: 1,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-            onPress={handleBack}
-          >
-            <ChevronLeft
-              size={scale(20)}
-              color={isDark ? "rgba(200,200,200,1)" : "rgba(54, 65, 83, 1)"}
-              strokeWidth={1.5}
-            />
+          <HapticTab style={{ width: 32, aspectRatio: 1, justifyContent: "center", alignItems: "center" }} onPress={handleBack}>
+            <ChevronLeft size={scale(20)} color={isDark ? "rgba(200,200,200,1)" : "rgba(54, 65, 83, 1)"} strokeWidth={1.5} />
           </HapticTab>
-
           <Text style={[styles.reg24, { color: textColor }]}>{tx("auto.createOrder_f69d")}</Text>
         </View>
 
         <KeyboardAvoidingView
-          style={{
-            flex: 1,
-            backgroundColor: bg,
-          }}
+          style={{ flex: 1, backgroundColor: bg }}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={
-            Platform.OS === "ios" ? spacing(50) : spacing(0)
-          }
+          keyboardVerticalOffset={Platform.OS === "ios" ? spacing(50) : spacing(0)}
         >
           <ScrollView
             showsVerticalScrollIndicator={false}
             bounces={false}
-            contentContainerStyle={{
-              flexGrow: 1,
-              paddingVertical: spacing(30),
-            }}
+            contentContainerStyle={{ flexGrow: 1, paddingVertical: spacing(30) }}
             keyboardDismissMode="interactive"
           >
             <View style={styles.content}>
+              {/* Client (optional) */}
               <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.clients_28e2")}</Text>
-                <Pressable
-                  style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                  onPress={toggleClientModal}
-                >
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.clientOptional_4042")}</Text>
+                <Pressable style={dropStyle} onPress={() => setClientModal(true)}>
+                  <Text style={[Styles.reg16, { color: selectedClient ? dropdownActiveColor : dropdownTextColor }]}>
+                    {selectedClient ? selectedClient.name : tx("auto.selectAClient_b222")}
+                  </Text>
                   {selectedClient ? (
-                    <Text
-                      style={[Styles.reg16, { color: dropdownTextColor }]}
-                    >
-                      {selectedClient.name}
-                    </Text>
+                    <HapticTab onPress={() => setSelectedClient(null)}>
+                      <X size={scale(18)} color={chevronColor} />
+                    </HapticTab>
                   ) : (
-                    <Text
-                      style={[Styles.reg16, { color: dropdownTextColor }]}
-                    >
-                      {tx("auto.selectAClient_b222")}
-                    </Text>
+                    <ChevronDown size={scale(20)} color={chevronColor} />
                   )}
-
-                  <ChevronDown size={scale(20)} color={chevronColor} />
                 </Pressable>
               </View>
 
+              {/* Client details */}
               <View style={[styles.detailBox, { backgroundColor: detailBoxBg, borderColor: detailBoxBorder }]}>
+                <Text style={[Styles.med14, { color: textColor }]}>{tx("auto.newClientDetails_7661")}</Text>
                 <View style={Styles.inputContainer}>
                   <Text style={[Styles.label, { color: labelColor }]}>
-                    {tx("auto.name_709a")}<Text style={styles.red}> *</Text>
+                    {tx("auto.name_d145")}<Text style={styles.red}> *</Text>
                   </Text>
                   <TextInput
-                    value={orderData.clientName}
-                    onChangeText={(text) =>
-                      handleDataChange("clientName", text)
-                    }
-                    placeholder={tx("auto.eGAdaezeOkonkwo_e13e")}
+                    value={form.clientName}
+                    onChangeText={(t) => setField("clientName", t)}
+                    placeholder={tx("auto.eGAdunzeOkonkwo_f1cb")}
                     placeholderTextColor={placeholderColor}
-                    returnKeyLabel="next"
-                    returnKeyType="next"
-                    keyboardType="default"
                     autoCorrect={false}
-                    style={[
-                      Styles.input,
-                      {
-                        paddingVertical: 0,
-                        backgroundColor: inputBg,
-                        borderColor: inputBorder,
-                        paddingHorizontal: spacing(16),
-                        color: inputTextColor,
-                      },
-                    ]}
+                    style={inputStyle}
                   />
-                  {error.clientName ? (
-                    <Text
-                      style={{ ...Styles.reg12, color: "red", marginTop: 4 }}
-                    >
-                      {error.clientName}
-                    </Text>
-                  ) : null}
+                  {errorText(error.clientName)}
                 </View>
-
                 <View style={Styles.inputContainer}>
                   <Text style={[Styles.label, { color: labelColor }]}>
-                    {tx("auto.phone_7706")}<Text style={styles.red}> *</Text>
+                    {tx("auto.email_604e")}<Text style={styles.red}> *</Text>
                   </Text>
                   <TextInput
-                    value={orderData.clientPhone}
-                    onChangeText={(text) =>
-                      handleDataChange("clientPhone", text)
-                    }
+                    value={form.clientEmail}
+                    onChangeText={(t) => setField("clientEmail", t)}
+                    placeholder={tx("auto.eGAdunzeExampleCom_f481")}
+                    placeholderTextColor={placeholderColor}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={inputStyle}
+                  />
+                  {errorText(error.clientEmail)}
+                </View>
+                <View style={Styles.inputContainer}>
+                  <Text style={[Styles.label, { color: labelColor }]}>
+                    {tx("auto.phone_187a")}<Text style={styles.red}> *</Text>
+                  </Text>
+                  <TextInput
+                    value={form.clientPhone}
+                    onChangeText={(t) => setField("clientPhone", t)}
                     placeholder={tx("auto.eG234801234_527b")}
                     placeholderTextColor={placeholderColor}
-                    returnKeyLabel="next"
-                    returnKeyType="next"
                     keyboardType="phone-pad"
                     autoCorrect={false}
-                    style={[
-                      Styles.input,
-                      {
-                        paddingVertical: 0,
-                        backgroundColor: inputBg,
-                        borderColor: inputBorder,
-                        paddingHorizontal: spacing(16),
-                        color: inputTextColor,
-                      },
-                    ]}
+                    style={inputStyle}
                   />
-                  {error.clientPhone ? (
-                    <Text
-                      style={{ ...Styles.reg12, color: "red", marginTop: 4 }}
-                    >
-                      {error.clientPhone}
-                    </Text>
-                  ) : null}
+                  {errorText(error.clientPhone)}
                 </View>
               </View>
 
-              <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.orderStatus_a15b")}</Text>
-                <Pressable
-                  style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                  onPress={toggleStatusModal}
-                >
-                  <Text
-                    style={[Styles.reg16, { color: dropdownActiveColor }]}
-                  >
-                    {CapitalizeFirstName(orderData.status)}
-                  </Text>
-
-                  <ChevronDown size={scale(20)} color={chevronColor} />
-                </Pressable>
-              </View>
-
+              {/* Order type */}
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>
-                  {tx("auto.designStyleName_2d4a")}<Text style={styles.red}> *</Text>
+                  {tx("auto.orderType_b80b")}<Text style={styles.red}> *</Text>
                 </Text>
-                <TextInput
-                  value={orderData.garmentDescription}
-                  onChangeText={(text) =>
-                    handleDataChange("garmentDescription", text)
-                  }
-                  placeholder={tx("auto.eGElegantWeddingGown_52db")}
-                  placeholderTextColor={placeholderColor}
-                  returnKeyLabel="next"
-                  returnKeyType="next"
-                  autoCorrect={false}
-                  style={[
-                    Styles.input,
-                    {
-                      paddingVertical: 0,
-                      backgroundColor: inputBg,
-                      borderColor: inputBorder,
-                      paddingHorizontal: spacing(16),
-                      color: inputTextColor,
-                    },
-                  ]}
-                />
-                {error.garmentDescription ? (
-                  <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>
-                    {error.garmentDescription}
+                <Pressable style={dropStyle} onPress={() => setPicker("orderType")}>
+                  <Text style={[Styles.reg16, { color: form.orderType ? dropdownActiveColor : dropdownTextColor }]}>
+                    {form.orderType ? tl(optionLabel(ORDER_TYPES, form.orderType)) : tl("Select order")}
                   </Text>
-                ) : null}
+                  <ChevronDown size={scale(20)} color={chevronColor} />
+                </Pressable>
+                {errorText(error.orderType)}
               </View>
 
-              <View style={[styles.row, { gap: spacing(20) }]}>
-                <View style={[Styles.inputContainer, { flex: 1 }]}>
-                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.fabricType_ce68")}</Text>
-                  <Pressable
-                    style={[
-                      Styles.input,
-                      { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder },
-                    ]}
-                    onPress={toggleTypeModal}
-                  >
-                    <Text
-                      style={[Styles.reg16, { color: dropdownActiveColor }]}
-                    >
-                      {CapitalizeFirstName(orderData.garmentType)}
-                    </Text>
+              {/* Design / style name */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>
+                  {tx("auto.designStyleName_d3de")}<Text style={styles.red}> *</Text>
+                </Text>
+                <TextInput
+                  value={form.designStyleName}
+                  onChangeText={(t) => setField("designStyleName", t)}
+                  placeholder={tx("auto.eGElegantWeddingGown_52db")}
+                  placeholderTextColor={placeholderColor}
+                  autoCorrect={false}
+                  style={inputStyle}
+                />
+                {errorText(error.designStyleName)}
+              </View>
 
+              {/* Fabric + quantity */}
+              <View style={[styles.row, { gap: spacing(20), alignItems: "flex-start" }]}>
+                <View style={[Styles.inputContainer, { flex: 1 }]}>
+                  <Text style={[Styles.label, { color: labelColor }]}>
+                    {tx("auto.fabricType_ce68")}<Text style={styles.red}> *</Text>
+                  </Text>
+                  <Pressable style={dropStyle} onPress={() => setPicker("fabric")}>
+                    <Text style={[Styles.reg16, { color: form.fabric ? dropdownActiveColor : dropdownTextColor }]}>
+                      {form.fabric ? tl(optionLabel(FABRIC_TYPES, form.fabric)) : tl("Select fabric")}
+                    </Text>
                     <ChevronDown size={scale(20)} color={chevronColor} />
                   </Pressable>
+                  {errorText(error.fabric)}
                 </View>
 
                 <View style={[Styles.inputContainer, { flex: 1 }]}>
                   <Text style={[Styles.label, { color: labelColor }]}>
-                    {tx("auto.quantity_44f6")}<Text style={styles.red}> *</Text>
+                    {tx("auto.quantityYards_7c3a")}<Text style={styles.red}> *</Text>
                   </Text>
                   <TextInput
-                    value={orderData.quantity.toString()}
-                    onChangeText={(text) =>
-                      handleDataChange("quantity", Number(text))
-                    }
+                    value={form.quantity}
+                    onChangeText={(t) => setField("quantity", t.replace(/[^0-9.]/g, ""))}
                     placeholder={tx("auto.eG5_9b53")}
                     placeholderTextColor={placeholderColor}
-                    returnKeyLabel="next"
-                    returnKeyType="next"
-                    keyboardType="number-pad"
-                    autoCorrect={false}
-                    style={[
-                      Styles.input,
-                      {
-                        paddingVertical: 0,
-                        backgroundColor: inputBg,
-                        borderColor: inputBorder,
-                        paddingHorizontal: spacing(16),
-                        color: inputTextColor,
-                      },
-                    ]}
+                    keyboardType="decimal-pad"
+                    style={inputStyle}
                   />
-                  {error.quantity ? (
-                    <Text
-                      style={{ ...Styles.reg12, color: "red", marginTop: 4 }}
+                  {errorText(error.quantity)}
+                </View>
+              </View>
+
+              {/* Measurements (optional): name + value, like the web */}
+              <View style={{ gap: spacing(10) }}>
+                <View style={styles.row}>
+                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.measurementsOptional_d737")}</Text>
+                  <HapticTab
+                    style={styles.addBtn}
+                    onPress={() => setMeasurements((prev) => [...prev, { id: nextId(), field: "", value: "" }])}
+                  >
+                    <Plus size={scale(14)} color={Colors.primary} />
+                    <Text style={[Styles.reg14, { color: Colors.primary }]}>{tx("auto.addMeasurement_7891")}</Text>
+                  </HapticTab>
+                </View>
+                {measurements.map((m) => (
+                  <View key={m.id} style={[styles.row, { gap: spacing(8) }]}>
+                    <TextInput
+                      value={m.field}
+                      onChangeText={(t) => setMeasurements((prev) => prev.map((x) => (x.id === m.id ? { ...x, field: t } : x)))}
+                      placeholder={tx("auto.fieldNameEGBust_83a0")}
+                      placeholderTextColor={placeholderColor}
+                      style={[inputStyle, { flex: 1.4 }]}
+                    />
+                    <TextInput
+                      value={m.value}
+                      onChangeText={(t) =>
+                        setMeasurements((prev) => prev.map((x) => (x.id === m.id ? { ...x, value: t.replace(/[^0-9.]/g, "") } : x)))
+                      }
+                      placeholder={tx("auto.valueInches_f5da")}
+                      placeholderTextColor={placeholderColor}
+                      keyboardType="decimal-pad"
+                      style={[inputStyle, { flex: 1 }]}
+                    />
+                    <HapticTab
+                      style={styles.removeBtn}
+                      onPress={() =>
+                        setMeasurements((prev) => {
+                          const next = prev.filter((x) => x.id !== m.id);
+                          return next.length ? next : [{ id: nextId(), field: "", value: "" }];
+                        })
+                      }
                     >
-                      {error.quantity}
-                    </Text>
-                  ) : null}
-                </View>
+                      <X size={scale(18)} color={chevronColor} />
+                    </HapticTab>
+                  </View>
+                ))}
               </View>
 
-              <View style={{}}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.measurements_737b")}</Text>
-
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: spacing(8),
-                  }}
-                >
-                  {Object.keys(orderData.measurements).map(
-                    (measurement, index) => {
-                      return (
-                        <View
-                          style={[
-                            Styles.inputContainer,
-                            {
-                              width: `${95 / 3}%`,
-                              marginTop: spacing(15),
-                            },
-                          ]}
-                          key={index}
-                        >
-                          <Text style={[Styles.label, { color: labelColor }]}>
-                            {CapitalizeFirstName(measurement)}
-                          </Text>
-                          <TextInput
-                            value={orderData.measurements[measurement]}
-                            onChangeText={(text) =>
-                              handleMeasurementUpdate(`${measurement}`, text)
-                            }
-                            placeholder={`${CapitalizeFirstName(measurement)}`}
-                            placeholderTextColor={placeholderColor}
-                            returnKeyLabel="next"
-                            returnKeyType="next"
-                            keyboardType="number-pad"
-                            autoCorrect={false}
-                            style={[
-                              Styles.input,
-                              {
-                                paddingVertical: 0,
-                                backgroundColor: inputBg,
-                                borderColor: inputBorder,
-                                paddingHorizontal: spacing(16),
-                                color: inputTextColor,
-                              },
-                            ]}
-                          />
-                        </View>
-                      );
-                    },
-                  )}
-                </View>
-              </View>
-
+              {/* Delivery date */}
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>
                   {tx("auto.deliveryDate_7e86")}<Text style={styles.red}> *</Text>
                 </Text>
-                <Pressable
-                  style={[
-                    Styles.input,
-                    { ...styles.gapRow, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder },
-                  ]}
-                  onPress={() => setShowPicker(true)}
-                >
-                  <Calendar size={scale(20)} color={chevronColor} />
-                  {orderData.dueDate ? (
-                    <Text
-                      style={[Styles.reg16, { color: dropdownActiveColor }]}
-                    >
-                      {GetDetailedDate(orderData.dueDate)}
-                    </Text>
-                  ) : (
-                    <Text
-                      style={[Styles.reg16, { color: dropdownTextColor }]}
-                    >
-                      {tx("auto.selectDate_b84a")}
-                    </Text>
-                  )}
-                  {error.dueDate ? (
-                    <Text
-                      style={{ ...Styles.reg12, color: "red", marginTop: 4 }}
-                    >
-                      {error.dueDate}
-                    </Text>
-                  ) : null}
-                </Pressable>
-
-                {showPicker && (
-                  <DateTimePicker
-                    value={
-                      orderData.dueDate
-                        ? new Date(orderData.dueDate)
-                        : new Date()
-                    }
-                    mode="date"
-                    display={Platform.OS === "ios" ? "spinner" : "default"}
-                    onChange={(event: any, date?: Date) => {
-                      if (event.type === "set" && date) {
-                        setOrderData({
-                          ...orderData,
-                          dueDate: FormatDateToYYYYMMDD(date.toISOString()),
-                        });
-                      }
-                      setShowPicker(false);
-                    }}
-                  />
-                )}
+                <DateField
+                  value={form.dueDate}
+                  onChange={(d) => setField("dueDate", d)}
+                  placeholder={tx("auto.selectDate_b84a")}
+                  colors={{ bg: inputBg, border: inputBorder, text: dropdownActiveColor, placeholder: dropdownTextColor, icon: chevronColor }}
+                />
+                {errorText(error.dueDate)}
               </View>
 
+              {/* Pricing */}
               <View style={[styles.summaryBox, { backgroundColor: summaryBoxBg, borderColor: summaryBoxBorder }]}>
-                <Text style={[Styles.med14, { color: summaryTitleColor }]}>
-                  {tx("auto.pricing_a0d9")}
-                </Text>
+                <Text style={[Styles.med14, { color: summaryTitleColor }]}>{tx("auto.pricing_a0d9")}</Text>
 
-                <View style={[styles.row, { gap: spacing(20) }]}>
+                <View style={[styles.row, { gap: spacing(20), alignItems: "flex-start" }]}>
                   <View style={[Styles.inputContainer, { flex: 1 }]}>
-                    <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.basePrice_1698")}{symbol})</Text>
+                    <Text style={[Styles.label, { color: labelColor }]}>
+                      {tx("auto.basePrice_1698")}{symbol})<Text style={styles.red}> *</Text>
+                    </Text>
                     <TextInput
-                      value={
-                        orderData.price === 0 ? "" : orderData.price.toString()
-                      }
-                      onChangeText={(text) =>
-                        handleDataChange("price", Number(text))
-                      }
+                      value={form.basePrice}
+                      onChangeText={(t) => setField("basePrice", t.replace(/[^0-9.]/g, ""))}
                       placeholder={tx("auto.eG50000_d1af")}
                       placeholderTextColor={placeholderColor}
-                      returnKeyLabel="next"
-                      returnKeyType="next"
-                      keyboardType="number-pad"
-                      autoCorrect={false}
-                      style={[
-                        Styles.input,
-                        {
-                          paddingVertical: 0,
-                          backgroundColor: inputBg,
-                          borderColor: inputBorder,
-                          paddingHorizontal: spacing(16),
-                          color: inputTextColor,
-                        },
-                      ]}
+                      keyboardType="decimal-pad"
+                      style={inputStyle}
                     />
+                    {errorText(error.basePrice)}
                   </View>
 
                   <View style={[Styles.inputContainer, { flex: 1 }]}>
                     <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.depositPaid_b41f")}{symbol})</Text>
                     <TextInput
-                      value={
-                        orderData.deposit === 0
-                          ? ""
-                          : orderData.deposit.toString()
-                      }
-                      onChangeText={(text) =>
-                        handleDataChange("deposit", Number(text))
-                      }
+                      value={form.depositPaid}
+                      onChangeText={(t) => setField("depositPaid", t.replace(/[^0-9.]/g, ""))}
                       placeholder={tx("auto.eG25000_6a2b")}
                       placeholderTextColor={placeholderColor}
-                      returnKeyLabel="next"
-                      returnKeyType="next"
-                      keyboardType="number-pad"
-                      autoCorrect={false}
-                      style={[
-                        Styles.input,
-                        {
-                          paddingVertical: 0,
-                          backgroundColor: inputBg,
-                          borderColor: inputBorder,
-                          paddingHorizontal: spacing(16),
-                          color: inputTextColor,
-                        },
-                      ]}
+                      keyboardType="decimal-pad"
+                      style={inputStyle}
                     />
+                    {errorText(error.depositPaid)}
                   </View>
+                </View>
+
+                {/* Additional items */}
+                <View style={{ gap: spacing(8) }}>
+                  <View style={styles.row}>
+                    <Text style={[Styles.med14, { color: inputTextColor }]}>{tx("auto.additionalItems_407e")}</Text>
+                    <HapticTab
+                      style={styles.addBtn}
+                      onPress={() => setExtraItems((prev) => [...prev, { id: nextId(), name: "", price: "" }])}
+                    >
+                      <Plus size={scale(14)} color={Colors.primary} />
+                      <Text style={[Styles.reg14, { color: Colors.primary }]}>{tx("auto.addItem_4dba")}</Text>
+                    </HapticTab>
+                  </View>
+                  {extraItems.length === 0 ? (
+                    <Text style={[Styles.reg12, { color: labelColor }]}>{tx("auto.noAdditionalItemsAddedClick_7e75")}</Text>
+                  ) : (
+                    extraItems.map((item) => (
+                      <View key={item.id} style={[styles.row, { gap: spacing(8) }]}>
+                        <TextInput
+                          value={item.name}
+                          onChangeText={(t) => setExtraItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, name: t } : x)))}
+                          placeholder={tx("auto.itemName_b56b")}
+                          placeholderTextColor={placeholderColor}
+                          style={[inputStyle, { flex: 1.4 }]}
+                        />
+                        <TextInput
+                          value={item.price}
+                          onChangeText={(t) =>
+                            setExtraItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, price: t.replace(/[^0-9.]/g, "") } : x)))
+                          }
+                          placeholder={`${tx("auto.price_40f8")}${symbol})`}
+                          placeholderTextColor={placeholderColor}
+                          keyboardType="decimal-pad"
+                          style={[inputStyle, { flex: 1 }]}
+                        />
+                        <HapticTab
+                          style={styles.removeBtn}
+                          onPress={() => setExtraItems((prev) => prev.filter((x) => x.id !== item.id))}
+                        >
+                          <X size={scale(18)} color={chevronColor} />
+                        </HapticTab>
+                      </View>
+                    ))
+                  )}
                 </View>
 
                 <View
                   style={[
                     styles.col,
-                    {
-                      paddingBottom: spacing(8),
-                      borderBottomWidth: 1.5,
-                      borderBottomColor: isDark ? "rgba(120,90,0,0.4)" : "rgba(255, 210, 48, 0.3)",
-                    },
+                    { paddingBottom: spacing(8), borderBottomWidth: 1.5, borderBottomColor: isDark ? "rgba(120,90,0,0.4)" : "rgba(255, 210, 48, 0.3)" },
                   ]}
                 >
                   <View style={styles.row}>
-                    <Text style={[Styles.reg14, { color: inputTextColor }]}>
-                      {tx("auto.totalAmount_a10e")}
-                    </Text>
+                    <Text style={[Styles.reg14, { color: inputTextColor }]}>{tx("auto.totalAmount_a10e")}</Text>
                     <EntryMoney amount={totalAmount} color={inputTextColor} align="end" />
                   </View>
-
                   <View style={styles.row}>
-                    <Text style={[Styles.reg14, { color: inputTextColor }]}>
-                      {tx("auto.deposit_b8ca")}
-                    </Text>
-                    <EntryMoney amount={orderData.deposit} color={inputTextColor} align="end" />
+                    <Text style={[Styles.reg14, { color: inputTextColor }]}>{tx("auto.deposit_b8ca")}</Text>
+                    <EntryMoney amount={deposit} color={inputTextColor} align="end" />
                   </View>
                 </View>
                 <View style={styles.row}>
-                  <Text style={[Styles.reg14, { color: inputTextColor }]}>
-                    {tx("auto.balance_802d")}
-                  </Text>
-                  <EntryMoney amount={totalAmount - orderData.deposit} color={inputTextColor} align="end" />
+                  <Text style={[Styles.reg14, { color: inputTextColor }]}>{tx("auto.balance_802d")}</Text>
+                  <EntryMoney amount={totalAmount - deposit} color={inputTextColor} align="end" />
                 </View>
-                {error.price || error.deposit ? (
-                  <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>
-                    {error.price}-{error.deposit}
-                  </Text>
-                ) : null}
               </View>
 
+              {/* Special instructions */}
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.specialInstructionsNotes_7ea3")}</Text>
                 <TextInput
-                  value={orderData.specialInstructions}
-                  onChangeText={(text) =>
-                    handleDataChange("specialInstructions", text)
-                  }
+                  value={form.specialInstructions}
+                  onChangeText={(t) => setField("specialInstructions", t)}
                   placeholder={tx("auto.anySpecialRequirementsModificati_d888")}
                   placeholderTextColor={placeholderColor}
-                  returnKeyLabel="next"
-                  returnKeyType="next"
-                  autoCorrect={false}
                   multiline
-                  numberOfLines={20}
-                  style={[
-                    Styles.input,
-                    {
-                      height: 100,
-                      textAlignVertical: "top",
-                      paddingTop: spacing(15),
-                      paddingVertical: 0,
-                      backgroundColor: inputBg,
-                      borderColor: inputBorder,
-                      paddingHorizontal: spacing(16),
-                      color: inputTextColor,
-                    },
-                  ]}
+                  style={[inputStyle, { height: 100, textAlignVertical: "top", paddingTop: spacing(15) }]}
                 />
               </View>
 
               <View style={styles.button}>
-                <PrimaryButton
-                  title={tx("auto.createOrder_0289")}
-                  onPress={handleCreateOrder}
-                  loading={loading}
-                />
+                <PrimaryButton title={tx("auto.createOrder_0289")} onPress={handleCreateOrder} loading={loading} />
               </View>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
+
       {clientModal && (
-        <SelectClientModal
-          visible={clientModal}
-          handleOption={(client) => {
-            setSelectedClient(client);
-            setOrderData((prev) => ({
-              ...prev,
-              clientId: client?.id,
-              clientName: client?.name,
-              clientPhone: client?.phone,
-              measurements: {
-                ...prev.measurements,
-                ...extractClientMeasurements(client),
-              },
-            }));
-            console.log(
-              "client measurements",
-              JSON.stringify(client?.measurements, null, 2),
-            );
-            console.log(
-              "measurements",
-              JSON.stringify(orderData.measurements, null, 2),
-            );
-          }}
-          onClose={() => setClientModal(false)}
-        />
+        <SelectClientModal visible={clientModal} handleOption={(client) => pickClient(client)} onClose={() => setClientModal(false)} />
       )}
-      {statusModal && (
+      {picker && (
         <SelectFilterModal
-          data={orderStatusList}
-          visible={statusModal}
-          handleOption={(option) => handleDataChange("status", option)}
-          selected={orderData.status}
-          onClose={() => setStatusModal(false)}
-        />
-      )}
-      {typeModal && (
-        <SelectFilterModal
-          data={orderGarmentTypeList}
-          visible={typeModal}
-          handleOption={(option) => handleDataChange("garmentType", option)}
-          selected={orderData.status}
-          onClose={() => setTypeModal(false)}
+          data={picker === "orderType" ? ORDER_TYPES : FABRIC_TYPES}
+          visible={!!picker}
+          handleOption={(option) => setField(picker === "orderType" ? "orderType" : "fabric", option)}
+          selected={picker === "orderType" ? form.orderType : form.fabric}
+          onClose={() => setPicker(null)}
         />
       )}
     </>
@@ -948,5 +672,17 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
     justifyContent: "flex-end",
+  },
+  addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing(4),
+    paddingVertical: spacing(4),
+  },
+  removeBtn: {
+    width: 36,
+    height: 36,
+    justifyContent: "center",
+    alignItems: "center",
   },
 });

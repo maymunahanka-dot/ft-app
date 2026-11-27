@@ -1,7 +1,11 @@
 import PrimaryButton from "@/src/components/button/PrimaryButton";
 import { HapticTab } from "@/src/components/haptic-tab";
 import SelectFilterModal from "@/src/components/shared/modal/SelectFilterModal";
-import { categoryList, statusList, unitList } from "@/src/constants/config";
+import { unitList as allUnits } from "@/src/constants/config";
+
+// Same units as the web
+const WEB_UNITS = ["yards", "meters", "pieces", "rolls", "spools", "sets"];
+const unitList = allUnits.filter((u) => WEB_UNITS.includes(u.value));
 import { Styles } from "@/src/constants/styles";
 import { Colors } from "@/src/constants/theme";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -13,7 +17,9 @@ import { useInventoryStore } from "@/src/stores/inventorySlice";
 import { cleanSuppliers, InventoryItem, InventorySupplier } from "@/src/types/inventory";
 import {
   CapitalizeFirstName,
+  numberInputValue,
   scale,
+  toNumberInput,
   scaleFontSize,
   spacing,
 } from "@/src/utils/random";
@@ -56,17 +62,15 @@ const CreateStockItemScreen = () => {
   const dropdownTextColor = isDark ? "rgba(200,200,200,1)" : "rgba(10, 10, 10, 0.5)";
   const chevronColor = isDark ? "rgba(160,160,160,1)" : Colors.grey;
 
-  const [categoryModal, setCategoryModal] = useState(false);
-  const toggleCategoryModal = () => setCategoryModal((prev) => !prev);
   const [unitModal, setUnitModal] = useState(false);
   const toggleUnitModal = () => setUnitModal((prev) => !prev);
-  const [statusModal, setStatusModal] = useState(false);
-  const toggleStatusModal = () => setStatusModal((prev) => !prev);
 
-  const [stockData, setStockData] = useState<InventoryItem>({
+  const [stockData, setStockData] = useState<InventoryItem & { sku: string; subcategory: string }>({
     id: generateInventoryId(),
     name: "",
-    category: "accessories",
+    sku: "",
+    subcategory: "",
+    category: "" as any,
     description: "",
     supplier: "",
     supplierName: "",
@@ -92,6 +96,8 @@ const CreateStockItemScreen = () => {
 
   const [error, setError] = useState({
     name: "",
+    sku: "",
+    category: "",
     supplier: "",
     quantity: "",
     sellingPricePerUnit: "",
@@ -110,6 +116,8 @@ const CreateStockItemScreen = () => {
   const validateForm = () => {
     const newError = {
       name: "",
+      sku: "",
+      category: "",
       supplier: "",
       quantity: "",
       sellingPricePerUnit: "",
@@ -119,6 +127,17 @@ const CreateStockItemScreen = () => {
 
     if (!stockData.name.trim()) {
       newError.name = tx("auto.itemNameIsRequired_e50f");
+      isValid = false;
+    }
+
+    // SKU and category are required on the web too
+    if (!stockData.sku.trim()) {
+      newError.sku = tx("auto.skuIsRequired_a0d0");
+      isValid = false;
+    }
+
+    if (!String(stockData.category || "").trim()) {
+      newError.category = tx("auto.categoryIsRequired_eb1a");
       isValid = false;
     }
 
@@ -151,8 +170,19 @@ const CreateStockItemScreen = () => {
       const unitPrice = toNaira(stockData.sellingPricePerUnit ?? 0) ?? 0;
       const savedSuppliers = cleanSuppliers(suppliers);
       const firstSupplier = savedSuppliers.find((entry) => entry.name)?.name || "";
+      // Status comes from quantity and re-order point, like the web
+      const qty = Number(stockData.quantity) || 0;
+      const reorder = Number(stockData.reorderPoint) || 0;
+      const status = qty <= 0 ? "out-of-stock" : qty <= reorder ? "low-stock" : "in-stock";
       const payload: InventoryItem = {
         ...stockData,
+        name: stockData.name.trim(),
+        sku: stockData.sku.trim(),
+        category: String(stockData.category).trim() as any,
+        subcategory: stockData.subcategory.trim(),
+        color: stockData.color.trim(),
+        description: stockData.description.trim(),
+        status,
         sellingPricePerUnit: unitPrice,
         price: unitPrice,
         totalValue: stockData.quantity * unitPrice,
@@ -224,15 +254,48 @@ const CreateStockItemScreen = () => {
                 {error.name ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.name}</Text> : null}
               </View>
 
+              {/* SKU */}
               <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.category_a3c6")}</Text>
-                <Pressable
-                  style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                  onPress={toggleCategoryModal}
-                >
-                  <Text style={[Styles.reg16, { color: dropdownTextColor }]}>{CapitalizeFirstName(stockData.category)}</Text>
-                  <ChevronDown size={scale(20)} color={chevronColor} />
-                </Pressable>
+                <Text style={[Styles.label, { color: labelColor }]}>
+                  {tx("auto.skuStockKeepingUnit_48d7")}<Text style={styles.red}> *</Text>
+                </Text>
+                <TextInput
+                  value={stockData.sku}
+                  onChangeText={(text) => handleDataChange("sku", text)}
+                  placeholder={tx("auto.eGAnk001_adff")}
+                  placeholderTextColor={placeholderColor}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
+                {error.sku ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.sku}</Text> : null}
+              </View>
+
+              {/* Category (typed, like the web) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>
+                  {tx("auto.category_a3c6")}<Text style={styles.red}> *</Text>
+                </Text>
+                <TextInput
+                  value={String(stockData.category || "")}
+                  onChangeText={(text) => handleDataChange("category", text)}
+                  placeholder={tx("auto.eGFabricNotionsThreads_fb35")}
+                  placeholderTextColor={placeholderColor}
+                  style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
+                {error.category ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.category}</Text> : null}
+              </View>
+
+              {/* Subcategory (optional) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.subcategoryOptional_fda4")}</Text>
+                <TextInput
+                  value={stockData.subcategory}
+                  onChangeText={(text) => handleDataChange("subcategory", text)}
+                  placeholder={tx("auto.eGCottonSilkPolyester_fd14")}
+                  placeholderTextColor={placeholderColor}
+                  style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
               </View>
 
               <SupplierFields
@@ -251,8 +314,8 @@ const CreateStockItemScreen = () => {
                       {tx("auto.quantity_44f6")}<Text style={styles.red}> *</Text>
                     </Text>
                     <TextInput
-                      value={stockData.quantity === 0 ? "" : stockData.quantity.toString()}
-                      onChangeText={(text) => handleDataChange("quantity", Number(text))}
+                      value={numberInputValue(stockData.quantity)}
+                      onChangeText={(text) => handleDataChange("quantity", toNumberInput(text))}
                       placeholder={tx("auto.quantity_44f6")}
                       placeholderTextColor={placeholderColor}
                       returnKeyType="next"
@@ -276,27 +339,14 @@ const CreateStockItemScreen = () => {
               </View>
 
               <View style={Styles.inputContainer}>
-                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.status_bae7")}</Text>
-                <Pressable
-                  style={[Styles.input, { ...styles.row, paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder }]}
-                  onPress={toggleStatusModal}
-                >
-                  <Text style={[Styles.reg16, { color: dropdownTextColor }]}>
-                    {CapitalizeFirstName(statusList.find((s) => s.value === stockData.status)?.label ?? stockData.status)}
-                  </Text>
-                  <ChevronDown size={scale(20)} color={chevronColor} />
-                </Pressable>
-              </View>
-
-              <View style={Styles.inputContainer}>
                 <View style={[styles.row, { gap: spacing(20) }]}>
                   <View style={[Styles.inputContainer, { flex: 1 }]}>
                     <Text style={[Styles.label, { color: labelColor }]}>
                       {tx("auto.pricePerUnit_6893")}{symbol})<Text style={styles.red}> *</Text>
                     </Text>
                     <TextInput
-                      value={((stockData?.sellingPricePerUnit ?? 1) === 0 ? "" : (stockData?.sellingPricePerUnit ?? 1)).toString()}
-                      onChangeText={(text) => handleDataChange("sellingPricePerUnit", Number(text))}
+                      value={numberInputValue(stockData?.sellingPricePerUnit)}
+                      onChangeText={(text) => handleDataChange("sellingPricePerUnit", toNumberInput(text))}
                       placeholder={tx("auto.pricePerUnit_be76")}
                       placeholderTextColor={placeholderColor}
                       returnKeyType="next"
@@ -308,8 +358,8 @@ const CreateStockItemScreen = () => {
                   <View style={[Styles.inputContainer, { flex: 1 }]}>
                     <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.reOrderPoint_b982")}</Text>
                     <TextInput
-                      value={((stockData?.reorderPoint ?? 1) === 0 ? "" : (stockData?.reorderPoint ?? 1)).toString()}
-                      onChangeText={(text) => handleDataChange("reorderPoint", Number(text))}
+                      value={numberInputValue(stockData?.reorderPoint)}
+                      onChangeText={(text) => handleDataChange("reorderPoint", toNumberInput(text))}
                       placeholder="30"
                       placeholderTextColor={placeholderColor}
                       returnKeyType="next"
@@ -320,6 +370,18 @@ const CreateStockItemScreen = () => {
                   </View>
                 </View>
                 {error.sellingPricePerUnit ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.sellingPricePerUnit}</Text> : null}
+              </View>
+
+              {/* Color (optional) */}
+              <View style={Styles.inputContainer}>
+                <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.colorOptional_a3d7")}</Text>
+                <TextInput
+                  value={stockData.color}
+                  onChangeText={(text) => handleDataChange("color", text)}
+                  placeholder={tx("auto.eGRedBlueMulti_e91d")}
+                  placeholderTextColor={placeholderColor}
+                  style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
+                />
               </View>
 
               <View style={Styles.inputContainer}>
@@ -344,24 +406,6 @@ const CreateStockItemScreen = () => {
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
-      {categoryModal && (
-        <SelectFilterModal
-          data={categoryList}
-          visible={categoryModal}
-          handleOption={(option) => handleDataChange("category", option)}
-          selected={stockData.category}
-          onClose={() => setCategoryModal(false)}
-        />
-      )}
-      {statusModal && (
-        <SelectFilterModal
-          data={statusList}
-          visible={statusModal}
-          handleOption={(option) => handleDataChange("status", option)}
-          selected={stockData.status}
-          onClose={() => setStatusModal(false)}
-        />
-      )}
       {unitModal && (
         <SelectFilterModal
           data={unitList}

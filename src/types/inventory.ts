@@ -67,6 +67,8 @@ export const cleanSuppliers = (suppliers: InventorySupplier[]) =>
 export type InventoryItem = {
   id: string;
   name: string;
+  sku?: string; // stock keeping unit (asked on the web and mobile forms)
+  subcategory?: string;
   category: InventoryCategory;
   description: string;
   supplier: string;

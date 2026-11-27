@@ -3,20 +3,25 @@ import { Colors } from "@/src/constants/theme";
 import { useClientStore } from "@/src/stores/clientSlice";
 import { Client } from "@/src/types/client";
 import { scale, scaleFontSize, spacing } from "@/src/utils/random";
-import { BottomSheetFlatList, BottomSheetModal } from "@gorhom/bottom-sheet";
-import { User } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { BottomSheetFlatList, BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import { Search, User } from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 
 import { useTranslation } from "react-i18next";
 import { t as tx } from "@/src/i18n";
+
+// BottomSheetTextInput crashes on web (react-native-web has no TextInput.State.currentlyFocusedInput)
+const SearchTextInput = (Platform.OS === "web" ? TextInput : BottomSheetTextInput) as typeof TextInput;
 
 type Props = {
   visible: boolean;
@@ -41,6 +46,28 @@ const SelectClientModal = ({ visible, onClose, handleOption }: Props) => {
   useEffect(() => {
     if (visible) fetchClients("");
   }, [visible, fetchClients]);
+
+  // Search by name, phone or email
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (visible) setQuery("");
+  }, [visible]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return clients;
+    const qDigits = q.replace(/\D/g, "");
+    return clients.filter((c) => {
+      const name = String(c.name ?? "").toLowerCase();
+      const email = String(c.email ?? "").toLowerCase();
+      const phone = String(c.phone ?? "");
+      return (
+        name.includes(q) ||
+        email.includes(q) ||
+        phone.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && phone.replace(/\D/g, "").includes(qDigits))
+      );
+    });
+  }, [clients, query]);
 
   useEffect(() => {
     if (visible && bottomSheetRef.current) {
@@ -72,8 +99,23 @@ const SelectClientModal = ({ visible, onClose, handleOption }: Props) => {
       <BottomSheetFlatList
         key={`${clients.length}-${isLoading ? "loading" : "ready"}`}
         contentContainerStyle={styles.modalContent}
-        data={clients}
-        extraData={clients.length}
+        data={shown}
+        extraData={`${clients.length}-${query}`}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={styles.searchBox}>
+            <Search size={scale(16)} color={Colors.text.gray} />
+            <SearchTextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={tx("auto.searchByNamePhoneOr_32a9")}
+              placeholderTextColor="rgba(106, 114, 130, 0.7)"
+              autoCorrect={false}
+              autoCapitalize="none"
+              style={styles.searchInput}
+            />
+          </View>
+        }
         keyExtractor={(item: Client, index: number) => `${index}-${item.id}`}
         renderItem={({ item }: { item: Client }) => (
           <Pressable
@@ -106,7 +148,9 @@ const SelectClientModal = ({ visible, onClose, handleOption }: Props) => {
           isLoading ? (
             <ActivityIndicator size="large" color="#0000ff" />
           ) : (
-            <Text style={styles.desc}>{tx("auto.noClientsFound_b875")}</Text>
+            <Text style={styles.desc}>
+              {query.trim() ? `${tx("auto.noMatchesFor_4d14")}${query}"` : tx("auto.noClientsFound_b875")}
+            </Text>
           )
         }
       />
@@ -122,6 +166,22 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: spacing(22),
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing(8),
+    paddingHorizontal: spacing(14),
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(106, 114, 130, 0.25)",
+    marginBottom: spacing(8),
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: spacing(12),
+    fontSize: 15,
+    color: "#1f2937",
   },
   badge: {
     width: 40,

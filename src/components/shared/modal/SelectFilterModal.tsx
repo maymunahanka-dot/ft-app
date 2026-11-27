@@ -4,7 +4,14 @@ import { scale, spacing } from "@/src/utils/random";
 import { BottomSheetModal, BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { Check, Search } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, TouchableOpacity } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+} from "react-native";
 
 import { useTranslation } from "react-i18next";
 import { t as tx } from "@/src/i18n";
@@ -14,6 +21,9 @@ type OptionType = {
   label: string;
   value: string;
 };
+
+// BottomSheetTextInput crashes on web (react-native-web has no TextInput.State.currentlyFocusedInput)
+const SearchTextInput = (Platform.OS === "web" ? TextInput : BottomSheetTextInput) as typeof TextInput;
 
 type Props = {
   data: OptionType[];
@@ -86,7 +96,7 @@ const SelectFilterModal = ({
         {searchable && (
           <Pressable style={styles.searchBox}>
             <Search size={scale(16)} color={Colors.text.gray} />
-            <BottomSheetTextInput
+            <SearchTextInput
               value={query}
               onChangeText={setQuery}
               placeholder={searchPlaceholder}

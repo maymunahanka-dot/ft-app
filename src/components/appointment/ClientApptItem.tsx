@@ -1,4 +1,5 @@
 import { Styles } from "@/src/constants/styles";
+import { durationLabel } from "./AppointmentWebFields";
 import { Colors } from "@/src/constants/theme";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useAppointmentStore } from "@/src/stores/appointmentSlice";
@@ -137,7 +138,7 @@ const ClientApptItem = ({ item }: Props) => {
 
           <View style={styles.duration}>
             <Text style={[Styles.reg12, { color: "white" }]}>
-              {tx("auto.duration_9693")}{" "}{item.duration}{" "}{tx("auto.hours_5aed")}
+              {tx("auto.duration_9693")}{" "}{durationLabel(item.duration)}
             </Text>
           </View>
         </View>
