@@ -1,4 +1,5 @@
 import MoneyAmount from "@/src/components/shared/MoneyAmount";
+import ImportFab from "@/src/components/shared/ImportFab";
 import GlassCard from "@/src/components/dashboard/boxes/GlassBox";
 import { HapticTab } from "@/src/components/haptic-tab";
 import CategoryList from "@/src/components/inventory/CategoryList";
@@ -319,6 +320,9 @@ const InventoryScreen = () => {
           <View style={{ width: scale(24) }} />
         </View>
       </View>
+
+      {/* Import from CSV / Excel, above the + button */}
+      <ImportFab type="inventory" bottom={bottom + spacing(24) + 56 + 12} right={spacing(20) + 6} />
 
       {/* ── Floating action button ── */}
       <TouchableOpacity

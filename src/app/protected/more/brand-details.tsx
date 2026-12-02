@@ -161,6 +161,14 @@ const BrandDetailsScreen = () => {
     loadBrand();
   }, []);
 
+  // Optional second bank account (max 2): shown when added or already saved
+  const [addSecond, setAddSecond] = useState(false);
+  const showSecond = addSecond || Boolean(form.bankName2 || form.accountNumber2 || form.accountName2);
+  const removeSecond = () => {
+    setAddSecond(false);
+    setForm((prev) => ({ ...prev, bankName2: "", accountNumber2: "", accountName2: "" }));
+  };
+
   const handleChange = (field: keyof BrandSettings, value: string) => {
     setForm((prev) => sanitizeBrandSettings({ ...prev, [field]: value }));
     if (error[field as keyof typeof error]) {
@@ -549,6 +557,56 @@ const BrandDetailsScreen = () => {
                   inputTextColor={inputTextColor}
                   placeholderColor={placeholderColor}
                 />
+
+                {/* Second account (max 2 accounts) */}
+                {showSecond ? (
+                  <>
+                    <View style={styles.secondHead}>
+                      <Text style={[styles.sectionLabel, { color: sectionLabelColor }]}>{tx("auto.secondAccount_bk02")}</Text>
+                      <Pressable onPress={removeSecond} hitSlop={10}>
+                        <Text style={styles.removeText}>{tx("auto.removeAccount_bk03")}</Text>
+                      </Pressable>
+                    </View>
+                    <Field
+                      label={tx("auto.bankName_3126")}
+                      value={form.bankName2 ?? ""}
+                      onChangeText={(t) => handleChange("bankName2", t)}
+                      placeholder={tx("auto.gtbank_169d")}
+                        labelColor={labelColor}
+                      inputBg={inputBg}
+                      inputBorder={inputBorder}
+                      inputTextColor={inputTextColor}
+                      placeholderColor={placeholderColor}
+                    />
+                    <Field
+                      label={tx("auto.accountNumber_0bd6")}
+                      value={form.accountNumber2 ?? ""}
+                      onChangeText={(t) => handleChange("accountNumber2", t)}
+                      placeholder="0123456789"
+                      keyboardType="number-pad"
+                        labelColor={labelColor}
+                      inputBg={inputBg}
+                      inputBorder={inputBorder}
+                      inputTextColor={inputTextColor}
+                      placeholderColor={placeholderColor}
+                    />
+                    <Field
+                      label={tx("auto.accountName_db3b")}
+                      value={form.accountName2 ?? ""}
+                      onChangeText={(t) => handleChange("accountName2", t)}
+                      placeholder={tx("auto.mSDesign_4759")}
+                        labelColor={labelColor}
+                      inputBg={inputBg}
+                      inputBorder={inputBorder}
+                      inputTextColor={inputTextColor}
+                      placeholderColor={placeholderColor}
+                    />
+                  </>
+                ) : (
+                  <Pressable style={styles.addAccountBtn} onPress={() => setAddSecond(true)}>
+                    <Text style={styles.addAccountText}>+ {tx("auto.addAnotherAccount_bk01")}</Text>
+                  </Pressable>
+                )}
               </View>
             </View>
 
@@ -794,4 +852,22 @@ const styles = StyleSheet.create({
     fontSize: scaleFontSize(12),
     lineHeight: 18,
   },
+  secondHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 8,
+  },
+  removeText: { color: "#dc2626", fontWeight: "600" },
+  addAccountBtn: {
+    alignSelf: "flex-start",
+    marginTop: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: Colors.primary,
+    borderRadius: 10,
+  },
+  addAccountText: { color: Colors.primary, fontWeight: "600" },
 });

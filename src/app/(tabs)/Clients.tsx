@@ -1,4 +1,5 @@
 import ClientItem from "@/src/components/clients/Item";
+import ImportFab from "@/src/components/shared/ImportFab";
 import BurgerIcon from "@/src/components/drawer/BurgerIcon";
 import { Styles } from "@/src/constants/styles";
 import { Colors } from "@/src/constants/theme";
@@ -138,6 +139,9 @@ const ClientsScreen = () => {
           </View>
         )}
       />
+
+      {/* Import from CSV / Excel, above the + button */}
+      <ImportFab type="clients" bottom={bottom + 20 + 48 + 12} />
 
       <Pressable
         style={[styles.floatingBtn, { bottom: bottom + 20 }]}

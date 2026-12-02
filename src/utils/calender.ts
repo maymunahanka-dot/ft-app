@@ -20,6 +20,16 @@ async function getDefaultCalendarId(): Promise<string | null> {
       return null;
     }
 
+    // iPhone: the user's default Apple Calendar (the one new events go to)
+    if (Platform.OS === "ios") {
+      try {
+        const def = await Calendar.getDefaultCalendarAsync();
+        if (def?.id && def.allowsModifications !== false) return def.id;
+      } catch {
+        // fall back to the first calendar that can be edited
+      }
+    }
+
     const calendars = await Calendar.getCalendarsAsync(
       Calendar.EntityTypes.EVENT,
     );
@@ -45,7 +55,7 @@ async function getDefaultCalendarId(): Promise<string | null> {
 export async function createCalendarEvent(
   appointment: Appointment,
 ): Promise<string | undefined> {
-  if (Platform.OS === "ios") return undefined;
+  // Android: the phone's calendar; iPhone: Apple Calendar
   try {
     const calendarId = await getDefaultCalendarId();
     if (!calendarId) return undefined;
@@ -98,7 +108,6 @@ export async function updateCalendarEvent(
   eventId: string,
   appointment: Appointment,
 ): Promise<void> {
-  if (Platform.OS === "ios") return;
   try {
     if (!eventId) {
       ShowToastMessage({
@@ -151,7 +160,6 @@ export async function updateCalendarEvent(
 }
 
 export async function deleteCalendarEvent(eventId: string): Promise<void> {
-  if (Platform.OS === "ios") return;
   try {
     if (!eventId) {
       ShowToastMessage({

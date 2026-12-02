@@ -22,8 +22,11 @@ const ClientAppointments = () => {
   const iconColor = isDark ? "rgba(200,200,200,1)" : "black";
 
   const appointments = useAppointmentStore((state) => state.appointments);
+  // Match on the digits of the number the backend saves ("phone"; older records "clientPhone")
+  const digits = (v?: string) => String(v ?? "").replace(/\D/g, "");
+  const wanted = digits(phone?.toString());
   const clientAppt = appointments.filter(
-    (prev) => prev.clientPhone === phone.toString(),
+    (prev) => !!wanted && digits(prev.phone || prev.clientPhone) === wanted,
   );
 
   const handleBack = () => {

@@ -845,7 +845,13 @@
     "deleteClientWarning_c1d1": "This removes the client from your list. Their orders, invoices and designs stay. This cannot be undone.",
     "clientDeleted_c1d2": "Client deleted",
     "editClient_f618": "Edit Client",
-    "pleaseEnterAValidPhone_4986": "Please enter a valid phone number"
+    "pleaseEnterAValidPhone_4986": "Please enter a valid phone number",
+    "addAnotherAccount_bk01": "Add another account",
+    "secondAccount_bk02": "Second account",
+    "removeAccount_bk03": "Remove",
+    "stateRegion_su01": "State / Region",
+    "stateIsRequired_su02": "State is required",
+    "egLagos_su03": "e.g. Lagos"
   },
   "time": {
     "updatedSecs": "Updated {{s}}secs ago",

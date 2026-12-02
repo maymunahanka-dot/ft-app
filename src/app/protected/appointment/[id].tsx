@@ -72,7 +72,7 @@ const EditAppointmentScreen = () => {
   const chevronColor = isDark ? "rgba(160,160,160,1)" : Colors.grey;
 
   const [selectedClient, setSelectedClient] = useState<Client | undefined>(
-    clients.find((prev) => prev.phone === foundAppointment.clientPhone),
+    clients.find((prev) => prev.phone === (foundAppointment.phone || foundAppointment.clientPhone)),
   );
 
   const [clientModal, setClientModal] = useState(false);

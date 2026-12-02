@@ -11,6 +11,8 @@ export type Appointment = {
   id: string;
   clientName: string;
   clientPhone: string;
+  /** What the backend saves (the web and newer app versions); clientPhone is not stored */
+  phone?: string;
   clientId?: string;
   date: string;
   service: AppointmentType;

@@ -172,6 +172,7 @@ export function useAuth() {
             phone: userDataInput.phone.trim(),
             password,
             country: (userDataInput.country ?? "Nigeria").trim(),
+            state: (userDataInput.state ?? "").trim(),
             // language picked on the sign-up screen beats the country default
             language: (await chosenLanguage()) ?? undefined,
             businessName: userDataInput.businessName.trim(),

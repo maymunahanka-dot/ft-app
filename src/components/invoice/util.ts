@@ -128,6 +128,11 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
   const bankName = brandSetting?.bankName ?? "";
   const accountNumber = brandSetting?.accountNumber ?? "";
   const accountName = brandSetting?.accountName ?? "";
+  // Optional second account (Brand details)
+  const bankName2 = brandSetting?.bankName2 ?? "";
+  const accountNumber2 = brandSetting?.accountNumber2 ?? "";
+  const accountName2 = brandSetting?.accountName2 ?? "";
+  const hasSecondAccount = Boolean(bankName2 || accountNumber2 || accountName2);
   // Brand main color for the item table header, like the web invoice (dark gray if unset or not a valid color)
   const brandColor = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(brandSetting?.primaryColor || "").trim())
     ? String(brandSetting?.primaryColor).trim()
@@ -492,7 +497,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
       }
 
       ${
-        bankName || accountNumber || accountName
+        bankName || accountNumber || accountName || hasSecondAccount
           ? `
       <div class="bank-details">
         <h4>Payment Details</h4>
@@ -509,7 +514,25 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
             <p class="bank-label">Account Name</p>
             <p class="bank-value">${accountName || "—"}</p>
           </div>
-        </div>
+        </div>${
+          hasSecondAccount
+            ? `
+        <div class="bank-grid" style="margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb;">
+          <div class="bank-item">
+            <p class="bank-label">Bank Name</p>
+            <p class="bank-value">${bankName2 || "—"}</p>
+          </div>
+          <div class="bank-item">
+            <p class="bank-label">Account Number</p>
+            <p class="bank-value">${accountNumber2 || "—"}</p>
+          </div>
+          <div class="bank-item">
+            <p class="bank-label">Account Name</p>
+            <p class="bank-value">${accountName2 || "—"}</p>
+          </div>
+        </div>`
+            : ""
+        }
       </div>`
           : ""
       }

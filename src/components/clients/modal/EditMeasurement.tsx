@@ -4,7 +4,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { Measurement, useMeasurementStore } from "@/src/stores/measurementSlice";
 import { Client } from "@/src/types/client";
 import { scale, scaleFontSize, spacing } from "@/src/utils/random";
-import { Lightbulb, Save, X } from "lucide-react-native";
+import { Plus, Lightbulb, Save, X } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -55,39 +55,38 @@ const AddMeasurements: React.FC<Props> = ({
   const infoBg = isDark ? "rgba(43,127,255,0.12)" : "#EFF6FF";
   const infoBorder = isDark ? "rgba(43,127,255,0.2)" : "#DBEAFE";
 
-  const [field, setField] = useState("");
-  const [value, setValue] = useState("");
+  // Several measurements can be added at once (edit mode keeps one)
+  type Row = { field: string; value: string };
+  const [rows, setRows] = useState<Row[]>([{ field: "", value: "" }]);
   const [unit, setUnit] = useState("inches");
 
-  // Populate fields when editing
   useEffect(() => {
     if (editingMeasurement) {
-      setField(editingMeasurement.name);
-      setValue(editingMeasurement.value);
+      setRows([{ field: editingMeasurement.name, value: editingMeasurement.value }]);
       setUnit(editingMeasurement.unit ?? "inches");
     } else {
-      setField("");
-      setValue("");
+      setRows([{ field: "", value: "" }]);
       setUnit("inches");
     }
   }, [editingMeasurement, visible]);
 
+  const setRow = (i: number, key: keyof Row, v: string) =>
+    setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, [key]: v } : r)));
+  const addRow = () => setRows((prev) => [...prev, { field: "", value: "" }]);
+  const removeRow = (i: number) =>
+    setRows((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== i) : [{ field: "", value: "" }]));
+
   const handleSave = async () => {
-    const trimmedField = field.trim();
-    const trimmedValue = value.trim();
-    if (!trimmedField || !trimmedValue) return;
+    const valid = rows
+      .map((r) => ({ name: r.field.trim(), value: r.value.trim() }))
+      .filter((r) => r.name && r.value);
+    if (!valid.length) return;
 
     let success = false;
     if (isEditMode && editingMeasurement) {
-      success = await editMeasurement(editingMeasurement.id, {
-        name: trimmedField,
-        value: trimmedValue,
-        unit,
-      });
+      success = await editMeasurement(editingMeasurement.id, { ...valid[0], unit });
     } else {
-      success = await addMeasurements(client.email, [
-        { name: trimmedField, value: trimmedValue, unit },
-      ]);
+      success = await addMeasurements(client.email, valid.map((r) => ({ ...r, unit })));
     }
 
     if (success) onClose();
@@ -133,72 +132,51 @@ const AddMeasurements: React.FC<Props> = ({
                   { backgroundColor: sectionBg, borderColor: sectionBorder },
                 ]}
               >
-                {/* Measurement name */}
-                <View style={[Styles.inputContainer, { gap: spacing(8) }]}>
-                  <Text
-                    style={[
-                      styles.reg12,
-                      {
-                        color: isDark
-                          ? "rgba(160,160,160,1)"
-                          : Colors.text.gray,
-                      },
-                    ]}
-                  >
-                    {tx("auto.measurementName_7bf8")}
-                  </Text>
-                  <TextInput
-                    value={field}
-                    onChangeText={setField}
-                    placeholder={tx("auto.eGChest_d7b9")}
-                    placeholderTextColor={placeholderColor}
-                    style={[
-                      Styles.input,
-                      {
-                        fontFamily: "regular",
-                        paddingVertical: 0,
-                        backgroundColor: inputBg,
-                        color: inputColor,
-                      },
-                    ]}
-                  />
-                </View>
-
-                {/* Value */}
-                <View style={[Styles.inputContainer, { gap: spacing(8) }]}>
-                  <Text
-                    style={[
-                      styles.reg12,
-                      {
-                        color: isDark
-                          ? "rgba(160,160,160,1)"
-                          : Colors.text.gray,
-                      },
-                    ]}
-                  >
-                    {tx("auto.value_8dce")}
-                  </Text>
-                  <View style={[Styles.input2, { backgroundColor: inputBg }]}>
-                    <TextInput
-                      value={value}
-                      onChangeText={setValue}
-                      placeholder={tx("auto.eG36_d6ea")}
-                      placeholderTextColor={placeholderColor}
-                      style={[styles.input, { color: inputColor }]}
-                      keyboardType="numeric"
-                    />
-                    <Text
-                      style={[
-                        styles.reg12,
-                        {
-                          color: isDark ? "rgba(160,160,160,1)" : Colors.grey,
-                        },
-                      ]}
-                    >
-                      {unit}
-                    </Text>
+                {rows.map((row, i) => (
+                  <View key={i} style={{ gap: spacing(8) }}>
+                    <View style={styles.row}>
+                      <Text style={[styles.reg12, { color: isDark ? "rgba(160,160,160,1)" : Colors.text.gray }]}>
+                        {tx("auto.measurementName_7bf8")}
+                        {rows.length > 1 ? ` ${i + 1}` : ""}
+                      </Text>
+                      {!isEditMode && rows.length > 1 && (
+                        <HapticTab hitSlop={10} onPress={() => removeRow(i)}>
+                          <X size={scale(14)} color={isDark ? "rgba(160,160,160,1)" : Colors.grey} />
+                        </HapticTab>
+                      )}
+                    </View>
+                    <View style={{ flexDirection: "row", gap: spacing(8) }}>
+                      <TextInput
+                        value={row.field}
+                        onChangeText={(t) => setRow(i, "field", t)}
+                        placeholder={tx("auto.eGChest_d7b9")}
+                        placeholderTextColor={placeholderColor}
+                        style={[
+                          Styles.input,
+                          { flex: 1.3, fontFamily: "regular", paddingVertical: 0, backgroundColor: inputBg, color: inputColor },
+                        ]}
+                      />
+                      <View style={[Styles.input2, { flex: 1, backgroundColor: inputBg }]}>
+                        <TextInput
+                          value={row.value}
+                          onChangeText={(t) => setRow(i, "value", t)}
+                          placeholder={tx("auto.eG36_d6ea")}
+                          placeholderTextColor={placeholderColor}
+                          style={[styles.input, { color: inputColor }]}
+                          keyboardType="numeric"
+                        />
+                        <Text style={[styles.reg12, { color: isDark ? "rgba(160,160,160,1)" : Colors.grey }]}>{unit}</Text>
+                      </View>
+                    </View>
                   </View>
-                </View>
+                ))}
+
+                {!isEditMode && (
+                  <HapticTab onPress={addRow} style={{ flexDirection: "row", alignItems: "center", gap: spacing(6), alignSelf: "flex-start", paddingVertical: spacing(4) }}>
+                    <Plus size={scale(16)} color={Colors.primary} />
+                    <Text style={[styles.reg12, { color: Colors.primary }]}>Add another</Text>
+                  </HapticTab>
+                )}
               </View>
             </ScrollView>
           </KeyboardAvoidingView>

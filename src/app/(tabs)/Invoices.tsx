@@ -1,4 +1,5 @@
 import BurgerIcon from "@/src/components/drawer/BurgerIcon";
+import ImportFab from "@/src/components/shared/ImportFab";
 import InvoiceItem from "@/src/components/invoice/Item";
 import { Styles } from "@/src/constants/styles";
 import { Colors } from "@/src/constants/theme";
@@ -135,6 +136,9 @@ const InvoicesScreen = () => {
           </View>
         )}
       />
+
+      {/* Import from CSV / Excel, above the + button */}
+      <ImportFab type="invoices" bottom={bottom + 20 + 48 + 12} />
 
       <Pressable
         style={[styles.floatingBtn, { bottom: bottom + 20 }]}

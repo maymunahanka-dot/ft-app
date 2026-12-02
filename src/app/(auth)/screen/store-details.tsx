@@ -50,7 +50,7 @@ const StoreDetailsScreen = () => {
 
   const { image, pickImage } = useUserImage({ returnBase64: false, maxWidth: 256, compress: 0.4 });
 
-  const [error, setError] = useState({ businessName: "", country: "", logo: "" });
+  const [error, setError] = useState({ businessName: "", country: "", state: "", logo: "" });
 
   const userData = useAuthStore((state) => state.userData);
   const updateUserData = useAuthStore((state) => state.updateUserData);
@@ -73,10 +73,14 @@ const StoreDetailsScreen = () => {
   }, [image]);
 
   const validateForm = () => {
-    const newErrors = { businessName: "", country: "", logo: "" };
+    const newErrors = { businessName: "", country: "", state: "", logo: "" };
     let isValid = true;
     if (!userData.businessName?.trim() && userData.businessName.length < 5) {
       newErrors.businessName = tx("auto.storeNameIsRequired_3b68");
+      isValid = false;
+    }
+    if (!userData.state?.trim()) {
+      newErrors.state = tx("auto.stateIsRequired_su02");
       isValid = false;
     }
     if (!userData.logo) {
@@ -229,6 +233,21 @@ const StoreDetailsScreen = () => {
                     <Text style={[styles.textBtn, { color: textColor }]}>{selectedCountry}</Text>
                     <ChevronDown size={scale(12)} color={textColor} />
                   </TouchableOpacity>
+                </View>
+
+                {/* State (required) */}
+                <View style={Styles.inputContainer}>
+                  <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.stateRegion_su01")}</Text>
+                  <TextInput
+                    value={userData.state ?? ""}
+                    onChangeText={(value) => handleDataChange("state", value)}
+                    placeholder={tx("auto.egLagos_su03")}
+                    placeholderTextColor={placeholderColor}
+                    textContentType="addressState"
+                    returnKeyType="done"
+                    style={[Styles.input, { backgroundColor: inputBg, borderColor: inputBorder, color: textColor }]}
+                  />
+                  {error.state ? <Text style={Styles.errorText}>{error.state}</Text> : null}
                 </View>
               </View>
 

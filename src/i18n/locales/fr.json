@@ -845,7 +845,13 @@
     "deleteClientWarning_c1d1": "Le client sera retiré de votre liste. Ses commandes, factures et créations sont conservées. Cette action est irréversible.",
     "clientDeleted_c1d2": "Client supprimé",
     "editClient_f618": "Modifier le client",
-    "pleaseEnterAValidPhone_4986": "Veuillez saisir un numéro de téléphone valide"
+    "pleaseEnterAValidPhone_4986": "Veuillez saisir un numéro de téléphone valide",
+    "addAnotherAccount_bk01": "Ajouter un autre compte",
+    "secondAccount_bk02": "Deuxième compte",
+    "removeAccount_bk03": "Supprimer",
+    "stateRegion_su01": "État / Région",
+    "stateIsRequired_su02": "L’état / la région est obligatoire",
+    "egLagos_su03": "ex. Lagos"
   },
   "time": {
     "updatedSecs": "Mis à jour il y a {{s}} s",

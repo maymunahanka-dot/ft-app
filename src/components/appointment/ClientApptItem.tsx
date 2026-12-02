@@ -116,10 +116,13 @@ const ClientApptItem = ({ item }: Props) => {
           </Text>
         </View>
 
-        <View style={[styles.startRow, { gap: spacing(8) }]}>
-          <Phone size={scale(16)} color={Colors.primary} />
-          <Text style={[Styles.reg14, { color: textColor }]}>{item.clientPhone}</Text>
-        </View>
+        {/* The backend saves the number as "phone" */}
+        {item.phone || item.clientPhone ? (
+          <View style={[styles.startRow, { gap: spacing(8) }]}>
+            <Phone size={scale(16)} color={Colors.primary} />
+            <Text style={[Styles.reg14, { color: textColor }]}>{item.phone || item.clientPhone}</Text>
+          </View>
+        ) : null}
 
         <View style={[styles.startRow, { gap: spacing(8) }]}>
           <Text style={[Styles.med14, { color: textColor }]}>{tx("auto.toDo_1976")}</Text>

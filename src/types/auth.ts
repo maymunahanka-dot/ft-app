@@ -61,6 +61,10 @@ export type BrandSettings = {
   bankName?: string;
   accountNumber?: string;
   accountName?: string;
+  /** Optional second bank account, shown on invoices under the first */
+  bankName2?: string;
+  accountNumber2?: string;
+  accountName2?: string;
   footerText?: string;
   termsAndConditions?: string;
   /** Display currency code, e.g. NGN, USD, CNY */
