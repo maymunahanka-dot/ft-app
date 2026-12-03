@@ -18,6 +18,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
+  Calendar,
   Check,
   ChevronLeft,
   Dot,
@@ -107,6 +108,7 @@ const OrderDetailScreen = () => {
 
   const loading = useOrderStore((state) => state.loading);
   const deleteOrder = useOrderStore((state) => state.deleteOrder);
+  const updateOrderStatus = useOrderStore((state) => state.updateOrderStatus);
   const orders = useOrderStore((state) => state.orders);
   const order = orders.find((prev) => prev.id === orderId);
 
@@ -152,9 +154,18 @@ const OrderDetailScreen = () => {
   const [statusModal, setStatusModal] = useState(false);
   const toggleStatusModal = () => setStatusModal((prev) => !prev);
 
-  const [orderStatus, setOrderStatus] = useState<OrderStatus>(
-    order?.status ?? "pending",
-  );
+  // The saved status (older web orders used "Active" / "Archived")
+  const normaliseStatus = (s?: string): OrderStatus => {
+    const v = String(s ?? "").toLowerCase();
+    if (v === "active") return "in-progress";
+    if (v === "archived") return "completed";
+    return (v || "pending") as OrderStatus;
+  };
+  const orderStatus = normaliseStatus(order?.status);
+  const handleTimelineChange = async (option: string) => {
+    if (!order?.id || option === orderStatus) return;
+    await updateOrderStatus(order.id, option as OrderStatus);
+  };
 
   const measurementList = FormatMeasurementsForUI(
     (order?.measurements as ClientMeasurements) ?? {
@@ -185,6 +196,17 @@ const OrderDetailScreen = () => {
     "completed",
     "delivered",
   ];
+
+  // Extra details saved on create
+  const o = (order ?? {}) as any;
+  const deliveryDateText = (() => {
+    if (!o.dueDate) return "";
+    const d = new Date(o.dueDate);
+    return isNaN(d.getTime()) ? String(o.dueDate) : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  })();
+  const extraItems: { name?: string; price?: number | string }[] = Array.isArray(o.additionalItems) ? o.additionalItems : [];
+  const basePrice = Number(o.basePrice) || 0;
+  const specialInstructions = String(o.specialInstructions || o.notes || "").trim();
 
   const getStatusIndex = (status: OrderStatus) => ORDER_FLOW.indexOf(status);
 
@@ -354,6 +376,15 @@ const OrderDetailScreen = () => {
                       </Text>
                     </View>
                   </View>
+
+                  {/* Delivery date */}
+                  <View style={[styles.gapRow, { alignItems: "flex-start" }]}>
+                    <Calendar size={scale(20)} color={Colors.primary} height={30} />
+                    <View style={[styles.col, { gap: spacing(4) }]}>
+                      <Text style={[styles.reg14, { color: subTextColor }]}>{tl("Delivery Date")}</Text>
+                      <Text style={[styles.reg14, { color: sectionLabelColor }]}>{deliveryDateText || tx("auto.notSpecified_eb89")}</Text>
+                    </View>
+                  </View>
                 </View>
               </View>
             </View>
@@ -392,6 +423,18 @@ const OrderDetailScreen = () => {
                     },
                   ]}
                 >
+                  {basePrice > 0 && extraItems.length > 0 ? (
+                    <View style={[styles.row]}>
+                      <Text style={[Styles.reg14, { color: pricingText }]}>{tl("Base Price")}</Text>
+                      <MoneyAmount amount={basePrice} color={pricingText} align="end" primarySize={14} />
+                    </View>
+                  ) : null}
+                  {extraItems.map((it, i) => (
+                    <View style={[styles.row]} key={`extra-${i}`}>
+                      <Text style={[Styles.reg14, { color: pricingText, flexShrink: 1 }]}>+ {it.name || tl("Additional item")}</Text>
+                      <MoneyAmount amount={Number(it.price) || 0} color={pricingText} align="end" primarySize={14} />
+                    </View>
+                  ))}
                   <View style={[styles.row]}>
                     <Text style={[Styles.reg14, { color: pricingText }]}>
                       {tx("auto.totalAmount_490a")}
@@ -422,6 +465,15 @@ const OrderDetailScreen = () => {
                 </View>
               </View>
             </View>
+
+            {specialInstructions ? (
+              <View style={styles.section}>
+                <Text style={[styles.reg14, { color: sectionLabelColor }]}>{tl("Special Instructions / Notes")}</Text>
+                <View style={[styles.box, { backgroundColor: boxBg }]}>
+                  <Text style={[styles.reg14, { color: textColor }]}>{specialInstructions}</Text>
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.section}>
               <View style={styles.row}>
@@ -459,7 +511,7 @@ const OrderDetailScreen = () => {
         <SelectFilterModal
           data={orderStatusList}
           visible={statusModal}
-          handleOption={(option) => setOrderStatus(option as OrderStatus)}
+          handleOption={(option) => handleTimelineChange(option)}
           selected={orderStatus}
           onClose={() => setStatusModal(false)}
         />

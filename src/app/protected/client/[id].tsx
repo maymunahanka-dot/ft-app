@@ -698,6 +698,12 @@ ${tx("auto.deleteClientWarning_c1d1")}`)) run();
       >
         <View style={[styles.content, { paddingHorizontal: 16 }]}>
           <ClientCard item={client} />
+          {String((client as any)?.address ?? "").trim() ? (
+            <View style={{ gap: spacing(4), marginTop: spacing(8) }}>
+              <Text style={[Styles.reg12, { color: subText }]}>{tx("auto.address_d70f")}</Text>
+              <Text style={[Styles.reg14, { color: textColor }]}>{(client as any).address}</Text>
+            </View>
+          ) : null}
 
           {/* Tab bar */}
           <ScrollView

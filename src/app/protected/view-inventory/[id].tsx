@@ -165,6 +165,11 @@ const ViewInventoryItemScreen = () => {
                           <Text style={[styles.reg14g, { color: textColor }]}>
                             {CapitalizeFirstName(foundInventory?.category)}
                           </Text>
+                          {String((foundInventory as any)?.subcategory ?? "").trim() ? (
+                            <Text style={[styles.reg12, { color: subTextColor }]}>
+                              {CapitalizeFirstName((foundInventory as any).subcategory)}
+                            </Text>
+                          ) : null}
                         </View>
 
                         <View style={styles.col}>

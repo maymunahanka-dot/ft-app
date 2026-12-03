@@ -96,6 +96,12 @@ const TransactionDetailScreen = () => {
                 <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.transactionTime_fd82")}</Text>
                 <Text style={[styles.reg13, { color: valueColor }]}>{FormatOrderDate(transaction?.date ?? "")}</Text>
               </View>
+              {String((transaction as any)?.description ?? "").trim() ? (
+                <View style={styles.row}>
+                  <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.description_55f8")}</Text>
+                  <Text style={[styles.reg13, { color: valueColor, flexShrink: 1, textAlign: "right" }]}>{(transaction as any).description}</Text>
+                </View>
+              ) : null}
               <View style={styles.row}>
                 <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.category_a3c6")}</Text>
                 <Text style={[styles.reg13, { color: valueColor }]}>{tl(source)}</Text>

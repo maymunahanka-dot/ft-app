@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
 import { t as tx } from "@/src/i18n";
+import { tl } from "@/src/i18n";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -123,12 +124,33 @@ const ViewDesignItemScreen = () => {
             <MoneyAmount amount={Number(foundDesign?.price) || 0} color={textColor} primarySize={scaleFontSize(16)} />
           </View>
 
-          {/* notes */}
+          {/* category + client */}
+          {(() => {
+            const d = (foundDesign ?? {}) as any;
+            const category = d.category === "Others" && d.customCategory ? d.customCategory : d.category;
+            const rows = [
+              { label: tl("Category"), value: category },
+              { label: tl("Client"), value: d.clientName },
+              { label: tl("Client Phone"), value: d.clientPhone },
+            ].filter((r) => String(r.value ?? "").trim());
+            return rows.length ? (
+              <View style={[styles.col, { gap: spacing(10) }]}>
+                {rows.map((r) => (
+                  <View key={r.label} style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing(12) }}>
+                    <Text style={[styles.reg14, { color: subTextColor }]}>{r.label}</Text>
+                    <Text style={[styles.reg14, { color: textColor, flexShrink: 1, textAlign: "right" }]}>{String(r.value)}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null;
+          })()}
+
+          {/* description (create saves "description"; older designs may have "notes") */}
           <View style={[styles.col, { gap: spacing(12) }]}>
-            <Text style={[styles.reg14, { color: labelColor }]}>{tx("auto.notes_7044")}</Text>
+            <Text style={[styles.reg14, { color: labelColor }]}>{tl("Description")}</Text>
             <View style={[styles.notebox, { backgroundColor: noteBoxBg }]}>
               <Text style={[styles.reg14, { color: noteBoxText }]}>
-                {foundDesign?.notes?.trim() ? foundDesign.notes : tx("auto.noNotes_f03e")}
+                {String((foundDesign as any)?.description || foundDesign?.notes || "").trim() || tl("No description")}
               </Text>
             </View>
           </View>

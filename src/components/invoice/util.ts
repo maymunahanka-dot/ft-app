@@ -144,13 +144,14 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
     <head>
       <meta charset="UTF-8" />
       <style>
+        @page { margin: 16px; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
           font-family: Arial, sans-serif;
-          padding: 48px;
+          padding: 28px 32px;
           color: #333;
-          font-size: 14px;
-          line-height: 1.6;
+          font-size: 13px;
+          line-height: 1.45;
           background: #fff;
         }
 
@@ -159,10 +160,10 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
           display: flex;
           justify-content: space-between;
           align-items: flex-start;
-          margin-bottom: 48px;
+          margin-bottom: 24px;
         }
         .logo {
-          height: 80px;
+          height: 64px;
           object-fit: contain;
           display: block;
         }
@@ -170,7 +171,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
           text-align: right;
         }
         .invoice-title h1 {
-          font-size: 48px;
+          font-size: 38px;
           font-weight: bold;
           margin-bottom: 8px;
           color: #333;
@@ -183,7 +184,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
         /* BALANCE DUE (top right) */
         .balance-due-header {
           text-align: right;
-          margin-bottom: 32px;
+          margin-bottom: 16px;
         }
         .balance-due-header .label {
           color: #666;
@@ -197,12 +198,12 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
 
         /* COMPANY DETAILS */
         .company-details {
-          margin-bottom: 48px;
+          margin-bottom: 24px;
         }
         .company-details .name {
           font-weight: bold;
           font-size: 14px;
-          margin-bottom: 12px;
+          margin-bottom: 6px;
         }
         .company-details .address-line {
           font-size: 14px;
@@ -214,7 +215,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
         .bill-section {
           display: flex;
           justify-content: space-between;
-          margin-bottom: 48px;
+          margin-bottom: 24px;
         }
         .bill-to .label {
           font-weight: bold;
@@ -231,7 +232,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
         .date-row {
           display: flex;
           justify-content: space-between;
-          margin-bottom: 12px;
+          margin-bottom: 6px;
           gap: 32px;
         }
         .date-row .date-label { color: #666; }
@@ -241,21 +242,21 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
         table {
           width: 100%;
           border-collapse: collapse;
-          margin-bottom: 32px;
+          margin-bottom: 20px;
         }
         thead tr {
           background-color: ${brandColor};
           color: white;
         }
         th {
-          padding: 12px;
+          padding: 8px 10px;
           text-align: left;
           font-weight: bold;
         }
         th.right { text-align: right; }
         th.center { text-align: center; }
         td {
-          padding: 12px;
+          padding: 8px 10px;
           border-bottom: 1px solid #e5e7eb;
         }
         td.right { text-align: right; }
@@ -266,12 +267,12 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
           display: flex;
           flex-direction: column;
           align-items: flex-end;
-          margin-bottom: 48px;
+          margin-bottom: 20px;
         }
         .totals-row {
           display: flex;
           gap: 64px;
-          margin-bottom: 12px;
+          margin-bottom: 6px;
         }
         .totals-row .totals-label {
           font-weight: 600;
@@ -289,7 +290,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
           width: 100%;
           border-top: 2px solid #d1d5db;
           border-bottom: 2px solid #d1d5db;
-          padding: 12px 16px;
+          padding: 8px 16px;
           display: flex;
           gap: 64px;
           background-color: #f9fafb;
@@ -300,24 +301,26 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
 
         /* BANK DETAILS */
         .bank-details {
-          padding-top: 24px;
+          padding-top: 14px;
           border-top: 1px solid #d1d5db;
-          margin-bottom: 32px;
+          margin-bottom: 18px;
+          break-inside: avoid;
+          page-break-inside: avoid;
         }
         .bank-details h4 {
           font-weight: bold;
           font-size: 14px;
-          margin-bottom: 12px;
+          margin-bottom: 8px;
         }
         .bank-grid {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
-          gap: 16px;
+          gap: 12px;
         }
         .bank-item .bank-label {
           font-size: 12px;
           color: #666;
-          margin-bottom: 4px;
+          margin-bottom: 2px;
         }
         .bank-item .bank-value {
           font-size: 14px;
@@ -326,12 +329,12 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
 
         /* NOTES */
         .notes {
-          margin-bottom: 32px;
+          margin-bottom: 18px;
         }
         .notes h4 {
           font-weight: bold;
           font-size: 14px;
-          margin-bottom: 12px;
+          margin-bottom: 6px;
         }
         .notes p {
           font-size: 14px;
@@ -341,7 +344,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
 
         /* TERMS */
         .terms {
-          padding-top: 24px;
+          padding-top: 14px;
           border-top: 1px solid #d1d5db;
         }
         .terms h4 {
@@ -517,7 +520,7 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
         </div>${
           hasSecondAccount
             ? `
-        <div class="bank-grid" style="margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb;">
+        <div class="bank-grid" style="margin-top:8px;padding-top:8px;border-top:1px solid #e5e7eb;">
           <div class="bank-item">
             <p class="bank-label">Bank Name</p>
             <p class="bank-value">${bankName2 || "—"}</p>
