@@ -246,8 +246,8 @@ const CreateClientScreen = () => {
               placeholder="08012345678"
               placeholderTextColor={placeholderColor}
               returnKeyType="done"
-              keyboardType="number-pad"
-              maxLength={16}
+              keyboardType="phone-pad"
+              maxLength={20}
               style={inputStyle}
             />
             {error.phone ? <Text style={styles.errorText}>{error.phone}</Text> : null}

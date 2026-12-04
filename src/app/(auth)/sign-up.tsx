@@ -16,6 +16,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,6 +25,19 @@ import { useTranslation } from "react-i18next";
 import { t as tx, tl } from "@/src/i18n";
 
 import LanguageSwitch from "@/src/components/shared/LanguageSwitch";
+import CountryModal from "@/src/components/shared/modal/CountryModal";
+import countries from "@/src/constants/countries";
+
+const NG_DIAL = "+234";
+// "+447700900123" -> { dial: "+44", local: "7700900123" }; Nigerian numbers are saved as 10 digits only
+const splitPhone = (phone?: string) => {
+  const p = String(phone ?? "");
+  if (!p.startsWith("+")) return { dial: NG_DIAL, local: p };
+  const match = countries
+    .filter((c) => p.startsWith(c.dialCode))
+    .sort((a, b) => b.dialCode.length - a.dialCode.length)[0];
+  return match ? { dial: match.dialCode, local: p.slice(match.dialCode.length) } : { dial: NG_DIAL, local: p.replace(/\D/g, "") };
+};
 const SignUpScreen = () => {
   const { t: tx } = useTranslation();
   const { top: statusBarHeight } = useSafeAreaInsets();
@@ -36,7 +50,6 @@ const SignUpScreen = () => {
   const inputBorder = isDark ? "rgba(60,60,60,1)" : Colors.inputBorder;
   const placeholderColor = isDark ? "rgba(100,100,100,1)" : Colors.grayText;
 
-  const country = { dialCode: "+234" };
 
   const [error, setError] = useState({ name: "", email: "", phone: "" });
   const [loading, setLoading] = useState(false);
@@ -47,6 +60,11 @@ const SignUpScreen = () => {
   const nameRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
+
+  const [dial, setDial] = useState(() => splitPhone(userData.phone).dial);
+  const [showDial, setShowDial] = useState(false);
+  const localPhone = splitPhone(userData.phone).local;
+  const fullPhone = (code: string, local: string) => (code === NG_DIAL || !local ? local : `${code}${local}`);
 
   const handleDataChange = (field: keyof typeof userData, value: string) => {
     updateUserData({ ...userData, [field]: value });
@@ -77,9 +95,12 @@ const SignUpScreen = () => {
       newErrors.phone = tx("auto.phoneNumberIsRequired_f845");
       isValid = false;
     } else {
-      const cleanedPhone = userData.phone.replace(/\D/g, "");
-      if (cleanedPhone.length !== 10) {
+      const cleanedPhone = localPhone.replace(/\D/g, "");
+      if (dial === NG_DIAL && cleanedPhone.length !== 10) {
         newErrors.phone = tx("auto.phoneNumberMustBeExactly_f69a");
+        isValid = false;
+      } else if (dial !== NG_DIAL && (cleanedPhone.length < 6 || cleanedPhone.length > 14)) {
+        newErrors.phone = tx("auto.pleaseEnterAValidPhone_4986");
         isValid = false;
       }
     }
@@ -212,22 +233,22 @@ const SignUpScreen = () => {
               <View style={Styles.inputContainer}>
                 <Text style={[Styles.label, { color: labelColor }]}>{tx("auto.phoneNumber_ab25")}</Text>
                 <View style={[Styles.input2, { backgroundColor: inputBg, borderColor: inputBorder }]}>
-                  <View style={Styles.pickerBtn}>
-                    <Text style={[Styles.countryFlag, { color: textColor }]}>{country.dialCode}</Text>
-                  </View>
+                  <TouchableOpacity style={Styles.pickerBtn} onPress={() => setShowDial(true)} accessibilityLabel="Country code">
+                    <Text style={[Styles.countryFlag, { color: textColor }]}>{dial} ▾</Text>
+                  </TouchableOpacity>
                   <TextInput
                     ref={phoneRef}
-                    value={userData.phone}
+                    value={localPhone}
                     onChangeText={(value) => {
                       let rawPhone = value;
                       if (rawPhone.startsWith("0") && rawPhone.length > 5) rawPhone = rawPhone.slice(1);
                       rawPhone = rawPhone.replace(/\D/g, "");
-                      handleDataChange("phone", rawPhone);
+                      handleDataChange("phone", fullPhone(dial, rawPhone));
                     }}
                     placeholder={tx("auto.enterYourPhoneNumber_2ec2")}
                     keyboardType="number-pad"
                     textContentType="telephoneNumber"
-                    maxLength={10}
+                    maxLength={dial === NG_DIAL ? 10 : 14}
                     placeholderTextColor={placeholderColor}
                     style={{ ...Styles.inputFontPadding, flex: 1, color: textColor }}
                   />
@@ -259,6 +280,17 @@ const SignUpScreen = () => {
           </View>
         </View>
       </ScrollView>
+      {showDial && (
+        <CountryModal
+          visible={showDial}
+          onClose={() => setShowDial(false)}
+          handleOption={(name) => {
+            const code = countries.find((c) => c.name === name)?.dialCode ?? NG_DIAL;
+            setDial(code);
+            handleDataChange("phone", fullPhone(code, localPhone.replace(/\D/g, "")));
+          }}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 };

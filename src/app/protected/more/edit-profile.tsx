@@ -392,7 +392,7 @@ const EditProfileScreen = () => {
                   returnKeyType="next"
                   keyboardType="phone-pad"
                   autoCorrect={false}
-                  maxLength={14}
+                  maxLength={20}
                   style={[Styles.input, { paddingVertical: 0, backgroundColor: inputBg, borderColor: inputBorder, paddingHorizontal: spacing(16), color: inputTextColor }]}
                 />
                 {errors.phone ? (
