@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
+import AiFab from "../components/ai/AiFab";
 import { ForceUpdateScreen } from "../components/shared/ForceUpdateScreen";
 import { NoNetworkBanner } from "../components/shared/NoNetworkBanner";
 import { useAuth } from "../hooks/auth";
@@ -148,6 +149,10 @@ export default function RootLayout() {
           <View style={{ flex: 1 }}>
             <Stack screenOptions={{ headerShown: false }} />
           </View>
+          {/* AI assistant button on every signed-in page (not on the chat page itself) */}
+          {user &&
+            (segments[0] === "(tabs)" || segments[0] === "protected") &&
+            pathname.split("?")[0] !== "/protected/ai" && <AiFab />}
           <NoNetworkBanner />
           <StatusBar style="auto" translucent backgroundColor="transparent" />
           {/* Force update — rendered on top of everything, cannot be dismissed */}

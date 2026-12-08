@@ -82,7 +82,15 @@
           }
         }
       ],
-      "./plugins/withOptionalHardwareFeatures"
+      "./plugins/withOptionalHardwareFeatures",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "FashionTally uses the microphone so you can speak your message to the AI assistant instead of typing.",
+          "speechRecognitionPermission": "FashionTally turns your speech into text so you can talk to the AI assistant.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

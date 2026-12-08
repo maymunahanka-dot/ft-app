@@ -26,6 +26,7 @@ const FREE_ROUTES: (string | RegExp)[] = [
   "/payment-complete", // back from the web pay page
   "/protected/ticketing", // support
   "/protected/notifications",
+  "/protected/ai", // AI assistant (free accounts get a small daily limit)
 ];
 
 export const isFreeRoute = (pathname: string) => {

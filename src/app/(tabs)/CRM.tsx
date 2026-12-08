@@ -1,4 +1,5 @@
 import GlassCard from "@/src/components/dashboard/boxes/GlassBox";
+import HeaderActions from "@/src/components/shared/HeaderActions";
 import FeedbackItem from "@/src/components/feedback/Item";
 import { HapticTab } from "@/src/components/haptic-tab";
 import CrmItem from "@/src/components/member/Item";
@@ -21,13 +22,12 @@ import {
   Mail,
   Menu,
   MessageSquare,
-  Plus,
   Search,
   Star,
   UsersIcon,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, FlatList, ImageBackground, Pressable, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Animated, FlatList, ImageBackground, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
@@ -346,24 +346,10 @@ const CRMScreen = () => {
             CRM
           </Animated.Text>
 
-          <View style={{ width: scale(24) }} />
+          <HeaderActions variant="overlay" onAdd={() => router.push(selectedTab === "loyalty" ? "/protected/form/create-memeber" : "/protected/form/create-feedback")} addLabel={selectedTab === "loyalty" ? "Add member" : "Add feedback"} />
         </View>
       </View>
 
-      {/* ── Floating action button ── */}
-      <TouchableOpacity
-        style={[styles.fab, { bottom: bottom + spacing(24) }]}
-        onPress={() => {
-          if (selectedTab === "loyalty") {
-            router.push("/protected/form/create-memeber");
-          } else {
-            router.push("/protected/form/create-feedback");
-          }
-        }}
-        activeOpacity={0.85}
-      >
-        <Plus size={scale(24)} color="white" />
-      </TouchableOpacity>
     </View>
   );
 };
@@ -472,20 +458,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-  },
-  fab: {
-    position: "absolute",
-    right: spacing(20),
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 8,
   },
 });

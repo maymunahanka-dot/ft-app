@@ -1,6 +1,6 @@
 import ClientItem from "@/src/components/clients/Item";
-import ImportFab from "@/src/components/shared/ImportFab";
 import BurgerIcon from "@/src/components/drawer/BurgerIcon";
+import HeaderActions from "@/src/components/shared/HeaderActions";
 import { Styles } from "@/src/constants/styles";
 import { Colors } from "@/src/constants/theme";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -11,7 +11,7 @@ import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import SortByButton, { useSavedSort } from "@/src/components/shared/SortByButton";
 import { sortItems } from "@/src/utils/sortBy";
-import { Plus, Search } from "lucide-react-native";
+import { Search } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -80,6 +80,7 @@ const ClientsScreen = () => {
           iconColor={isDark ? "white" : undefined}
           textStyle={{ fontFamily: "medium", fontSize: scaleFontSize(24), color: textColor }}
           viewStyle={{}}
+          right={<HeaderActions onAdd={() => router.push("/protected/form/create-client")} importType="clients" />}
         />
 
         <View style={styles.searchRow}>
@@ -116,7 +117,7 @@ const ClientsScreen = () => {
           gap: spacing(12),
           paddingHorizontal: spacing(16),
           paddingTop: spacing(10),
-          paddingBottom: bottom + 80,
+          paddingBottom: bottom + 24,
         }}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => <ClientItem item={item} />}
@@ -140,15 +141,7 @@ const ClientsScreen = () => {
         )}
       />
 
-      {/* Import from CSV / Excel, above the + button */}
-      <ImportFab type="clients" bottom={bottom + 20 + 48 + 12} />
 
-      <Pressable
-        style={[styles.floatingBtn, { bottom: bottom + 20 }]}
-        onPress={() => router.push("/protected/form/create-client")}
-      >
-        <Plus size={scale(20)} color="white" />
-      </Pressable>
     </View>
   );
 };
@@ -191,20 +184,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingTop: spacing(60),
-  },
-  floatingBtn: {
-    width: 48,
-    aspectRatio: 1,
-    borderRadius: 100,
-    backgroundColor: Colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-    position: "absolute",
-    right: 16,
-    elevation: 4,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
   },
 });

@@ -1,4 +1,5 @@
 import GlassCard from "@/src/components/dashboard/boxes/GlassBox";
+import HeaderActions from "@/src/components/shared/HeaderActions";
 import IncomeExpenseChart from "@/src/components/finance/IncomeExpenseChart";
 import { HapticTab } from "@/src/components/haptic-tab";
 import TransactionItem from "@/src/components/transaction/Item";
@@ -29,7 +30,6 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -291,18 +291,10 @@ const FinanceScreen = () => {
             {tx("auto.finance_1b48")}
           </Animated.Text>
 
-          <View style={{ width: scale(24) }} />
+          <HeaderActions variant="overlay" onAdd={() => router.push("/protected/form/create-transaction")} addLabel="Add transaction" />
         </View>
       </View>
 
-      {/* ── Floating action button ── */}
-      <TouchableOpacity
-        style={[styles.fab, { bottom: bottom + spacing(24) }]}
-        onPress={() => router.push("/protected/form/create-transaction")}
-        activeOpacity={0.85}
-      >
-        <Plus size={scale(24)} color="white" />
-      </TouchableOpacity>
     </View>
   );
 };
@@ -399,20 +391,5 @@ const styles = StyleSheet.create({
   emptyStateText: {
     fontFamily: "regular",
     fontSize: scaleFontSize(14),
-  },
-  fab: {
-    position: "absolute",
-    right: spacing(20),
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 8,
   },
 });
