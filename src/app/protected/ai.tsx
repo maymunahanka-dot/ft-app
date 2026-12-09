@@ -31,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -143,6 +144,22 @@ export default function AiScreen() {
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   }, []);
   useEffect(scrollDown, [messages.length, sending, scrollDown]);
+
+  // Android (edge-to-edge): the screen does not shrink when the keyboard opens,
+  // so lift the message box by the keyboard height ourselves. iOS uses KeyboardAvoidingView.
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKbHeight(e.endCoordinates.height);
+      scrollDown();
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKbHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [scrollDown]);
 
   const limitReached = !!usage && usage.remaining <= 0;
 
@@ -368,7 +385,7 @@ export default function AiScreen() {
         )}
 
         {/* Composer */}
-        <View style={[styles.composerWrap, { paddingBottom: Math.max(bottom, spacing(10)), backgroundColor: c.bg }]}>
+        <View style={[styles.composerWrap, { paddingBottom: kbHeight ? kbHeight + spacing(8) : Math.max(bottom, spacing(10)), backgroundColor: c.bg }]}>
           <View style={[styles.composer, { backgroundColor: c.card, borderColor: c.line }]}>
             <TextInput
               value={input}
