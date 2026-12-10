@@ -4,11 +4,17 @@
  *
  * - android.hardware.wifi: implied by the Wi-Fi permission expo-network adds.
  * - android.hardware.screen.portrait: implied by "orientation": "portrait".
- * Neither is needed for the app to work, so both are declared with required="false".
+ * - android.hardware.camera: implied by the camera permission (Smart Scan also takes typed codes).
+ * None is needed for the app to work, so all are declared with required="false".
  */
 const { withAndroidManifest } = require("expo/config-plugins");
 
-const OPTIONAL_FEATURES = ["android.hardware.wifi", "android.hardware.screen.portrait"];
+const OPTIONAL_FEATURES = [
+  "android.hardware.wifi",
+  "android.hardware.screen.portrait",
+  "android.hardware.camera",
+  "android.hardware.camera.autofocus",
+];
 
 module.exports = function withOptionalHardwareFeatures(config) {
   return withAndroidManifest(config, (cfg) => {

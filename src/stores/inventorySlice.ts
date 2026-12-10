@@ -1,22 +1,40 @@
 import { create } from "zustand";
 import { apiFetch } from "../lib/apiClient";
-import { InventoryItem } from "../types/inventory";
+import { newItemCode } from "../lib/itemCodes";
+import { InventoryItem, InventoryStatus } from "../types/inventory";
 import { readCache, writeCache } from "../utils/storeCache";
 import { ShowToastMessage } from "../utils/random";
 import { resolveImageUrl } from "../utils/uploadImage";
 
-import { t as tx } from "@/src/i18n";
+import { t as tx, tl } from "@/src/i18n";
 
 const CACHE_KEY = "store_inventory";
+
+/** Status for a new quantity, in the wording the item already uses ("low-stock" or the web's "Low Stock") */
+const statusFor = (item: InventoryItem, quantity: number) => {
+  const reorder = Number(item.reorderPoint ?? item.minStockLevel) || 0;
+  const web = quantity <= 0 ? "Out of Stock" : quantity <= reorder ? "Low Stock" : "In Stock";
+  const dashed = String(item.status ?? "").includes("-");
+  return (dashed ? web.toLowerCase().replace(/ /g, "-") : web) as InventoryStatus;
+};
 
 interface InventoryState {
   stocks: InventoryItem[];
   loading: boolean;
-  saveInventoryItem(item: InventoryItem): Promise<void>;
+  /** true when saved; on failure the reason is already shown in a toast */
+  saveInventoryItem(item: InventoryItem): Promise<boolean>;
   getInventoryItemById(id: string): Promise<InventoryItem | null>;
   getInventoryByTailor(tailorId: string): Promise<void>;
-  editInventoryItem(itemId: string, updates: Partial<InventoryItem>): Promise<void>;
+  editInventoryItem(itemId: string, updates: Partial<InventoryItem>): Promise<boolean>;
   deleteInventoryItem(itemId: string): Promise<void>;
+  /** Saves a few fields without a toast. Throws when it fails. */
+  patchItem(itemId: string, updates: Partial<InventoryItem>): Promise<InventoryItem>;
+  /** Adds to (or with a minus, takes from) the stock. Throws when it fails or there isn't enough. */
+  changeStock(itemId: string, delta: number): Promise<InventoryItem>;
+  /** Gives the item a new code and saves it. Throws when it fails. */
+  makeItemCode(itemId: string): Promise<InventoryItem>;
+  /** Deletes several items; returns the ids that could not be deleted. */
+  deleteMany(itemIds: string[]): Promise<string[]>;
 }
 
 export const useInventoryStore = create<InventoryState>((set, get) => ({
@@ -41,9 +59,11 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
           ? state.stocks.map((s) => (s.id === saved.id ? saved : s))
           : [saved, ...state.stocks],
       }));
+      return true;
     } catch (error: any) {
       console.error("Error saving inventory item:", error);
       ShowToastMessage({ title: error.message ?? tx("auto.failedToSaveItem_a202"), preset: "error", haptic: "error" });
+      return false;
     } finally {
       set({ loading: false });
     }
@@ -120,9 +140,11 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
         stocks: state.stocks.map((s) => (s.id === updated.id ? updated : s)),
       }));
       ShowToastMessage({ title: tx("auto.inventoryUpdatedSuccessfully_52cc"), preset: "done", haptic: "success" });
+      return true;
     } catch (error: any) {
       console.error("Error updating inventory item:", error);
       ShowToastMessage({ title: error.message ?? tx("auto.updateFailed_4de0"), preset: "error", haptic: "error" });
+      return false;
     } finally {
       set({ loading: false });
     }
@@ -144,5 +166,56 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
     } finally {
       set({ loading: false });
     }
+  },
+
+  // ─── QUICK SAVES (Smart Scan, labels, multi-select) ────────────────────────
+  async patchItem(itemId, updates) {
+    const res = await apiFetch<{ success: boolean; data: InventoryItem }>(
+      `/inventory/edit/${encodeURIComponent(itemId)}`,
+      { method: "PUT", body: JSON.stringify(updates) },
+    );
+    set((state) => ({ stocks: state.stocks.map((s) => (s.id === itemId ? { ...s, ...res.data } : s)) }));
+    writeCache(CACHE_KEY, get().stocks).catch(() => {});
+    return res.data;
+  },
+
+  async changeStock(itemId, delta) {
+    // Read the stock first: it may have changed on another phone or on the web
+    const { data: item } = await apiFetch<{ success: boolean; data: InventoryItem }>(
+      `/inventory/get/${encodeURIComponent(itemId)}`,
+    );
+    const have = Number(item.quantity) || 0;
+    if (have + delta < 0) {
+      set((state) => ({ stocks: state.stocks.map((s) => (s.id === itemId ? { ...s, ...item } : s)) }));
+      throw new Error(`${tl("Not enough stock")}. ${tl("Available")}: ${have}`);
+    }
+    const quantity = have + delta;
+    return get().patchItem(itemId, { quantity, status: statusFor(item, quantity) });
+  },
+
+  async makeItemCode(itemId) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await get().patchItem(itemId, { barcode: newItemCode() });
+      } catch (error: any) {
+        // by rare chance another item has that code: try a new one
+        if (attempt >= 3 || !/already used/i.test(String(error?.message))) throw error;
+      }
+    }
+  },
+
+  async deleteMany(itemIds) {
+    const failed: string[] = [];
+    for (const id of itemIds) {
+      try {
+        await apiFetch(`/inventory/delete/${encodeURIComponent(id)}`, { method: "DELETE" });
+        set((state) => ({ stocks: state.stocks.filter((s) => s.id !== id) }));
+      } catch (error: any) {
+        console.warn("Could not delete item:", error?.message ?? error);
+        failed.push(id);
+      }
+    }
+    writeCache(CACHE_KEY, get().stocks).catch(() => {});
+    return failed;
   },
 }));

@@ -11,12 +11,16 @@ import {
 } from "@/src/utils/random";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Eye } from "lucide-react-native";
+import { Check, Eye } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 type Props = {
   item: InventoryItem;
+  /** true while choosing several items: a tap ticks the card instead of opening it */
+  selecting?: boolean;
+  selected?: boolean;
+  onToggle?: () => void;
 };
 
 const Icons = {
@@ -29,7 +33,7 @@ const Icons = {
   trim: "🎀",
 } as const;
 
-const StockItem = ({ item }: Props) => {
+const StockItem = ({ item, selecting = false, selected = false, onToggle }: Props) => {
   const { t } = useTranslation();
   const { isDark } = useTheme();
 
@@ -58,7 +62,13 @@ const StockItem = ({ item }: Props) => {
   const badgeTextColor = lowStock ? "rgba(166, 95, 0, 1)" : "rgba(21, 177, 83, 0.9)";
 
   return (
-    <View style={[styles.container, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+    <Pressable
+      // press and hold starts choosing several items
+      onLongPress={onToggle}
+      onPress={selecting ? onToggle : undefined}
+      accessibilityState={selecting ? { selected } : undefined}
+      style={[styles.container, { backgroundColor: cardBg, borderColor: cardBorder }, selected && styles.selected]}
+    >
       <View style={[styles.row, { alignItems: "flex-start" }]}>
         <View style={[styles.startRow, { gap: spacing(12) }]}>
           <LinearGradient
@@ -98,6 +108,11 @@ const StockItem = ({ item }: Props) => {
         </View>
 
         <View style={[styles.gapRow]}>
+          {selecting ? (
+            <View style={[styles.tick, { borderColor: selected ? Colors.primary : eyeBtnColor }, selected && { backgroundColor: Colors.primary }]}>
+              {selected && <Check size={14} color="white" strokeWidth={3} />}
+            </View>
+          ) : (
           <Pressable
             hitSlop={20}
             style={styles.actionBtn}
@@ -110,6 +125,7 @@ const StockItem = ({ item }: Props) => {
           >
             <Eye size={scale(15)} color={eyeBtnColor} />
           </Pressable>
+          )}
         </View>
       </View>
 
@@ -155,7 +171,7 @@ const StockItem = ({ item }: Props) => {
           </Text>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 };
 
@@ -168,6 +184,8 @@ const styles = StyleSheet.create({
     borderWidth: 0.3,
     borderRadius: 16,
   },
+  selected: { borderColor: Colors.primary, borderWidth: 1.5 },
+  tick: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",

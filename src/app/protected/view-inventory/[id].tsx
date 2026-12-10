@@ -4,12 +4,17 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { useInventoryStore } from "@/src/stores/inventorySlice";
 import { initialSuppliers, storedUnitPrice } from "@/src/types/inventory";
 import MoneyAmount from "@/src/components/shared/MoneyAmount";
+import ItemCodeImage from "@/src/components/codes/ItemCodeImage";
+import PrintLabelsSheet from "@/src/components/codes/PrintLabelsSheet";
+import { Btn } from "@/src/components/codes/ui";
+import { tl } from "@/src/i18n";
 import { useDisplayCurrency } from "@/src/hooks/useDisplayCurrency";
 import {
   CapitalizeFirstName,
   formatFintechDate,
   scale,
   scaleFontSize,
+  ShowToastMessage,
   spacing,
 } from "@/src/utils/random";
 import { router, useLocalSearchParams } from "expo-router";
@@ -22,11 +27,15 @@ import {
   FileText,
   Info,
   Pencil,
+  Printer,
+  QrCode,
+  Sparkles,
   SwatchBook,
   Tag,
   Trash2,
   UserIcon,
 } from "lucide-react-native";
+import { useState } from "react";
 import { PhotoPlaceholder } from "@/src/components/shared/ImageUploadField";
 import {
   ActivityIndicator,
@@ -63,6 +72,9 @@ const ViewInventoryItemScreen = () => {
 
   const loading = useInventoryStore((state) => state.loading);
   const deleteItem = useInventoryStore((state) => state.deleteInventoryItem);
+  const makeItemCode = useInventoryStore((state) => state.makeItemCode);
+  const [printing, setPrinting] = useState(false);
+  const [makingCode, setMakingCode] = useState(false);
 
   const stocks = useInventoryStore((state) => state.stocks);
   const foundInventory = stocks.find((prev) => prev.id === id.toString());
@@ -85,6 +97,18 @@ const ViewInventoryItemScreen = () => {
       ],
       { cancelable: true },
     );
+  };
+
+  const makeCode = async () => {
+    if (!foundInventory) return;
+    setMakingCode(true);
+    try {
+      await makeItemCode(foundInventory.id);
+    } catch (error: any) {
+      ShowToastMessage({ title: error?.message ?? tl("Could not save the code"), preset: "error", haptic: "error" });
+    } finally {
+      setMakingCode(false);
+    }
   };
 
   const handleBack = () => {
@@ -238,6 +262,28 @@ const ViewInventoryItemScreen = () => {
                     </View>
                   </View>
 
+                  {foundInventory && (
+                    <View style={styles.section}>
+                      <View style={[styles.gapRow, { gap: spacing(8) }]}>
+                        <QrCode size={scale(14)} color={iconColor} />
+                        <Text style={[styles.reg14g, { color: sectionTitleColor }]}>{tl("QR code / Barcode")}</Text>
+                      </View>
+                      <View style={[styles.box, { backgroundColor: boxBg }]}>
+                        {foundInventory.barcode ? (
+                          <>
+                            <ItemCodeImage code={foundInventory.barcode} />
+                            <Btn kind="primary" icon={Printer} title="Print label" onPress={() => setPrinting(true)} />
+                          </>
+                        ) : (
+                          <>
+                            <Text style={[styles.reg14g, { color: subTextColor }]}>{tl("This item has no code yet.")}</Text>
+                            <Btn icon={Sparkles} title="Make a code" loading={makingCode} onPress={makeCode} />
+                          </>
+                        )}
+                      </View>
+                    </View>
+                  )}
+
                   <View style={styles.section}>
                     <View style={[styles.gapRow, { gap: spacing(8) }]}>
                       <Box size={scale(14)} color={iconColor} />
@@ -321,6 +367,7 @@ const ViewInventoryItemScreen = () => {
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
+      <PrintLabelsSheet ids={printing && foundInventory ? [foundInventory.id] : null} onClose={() => setPrinting(false)} />
     </>
   );
 };

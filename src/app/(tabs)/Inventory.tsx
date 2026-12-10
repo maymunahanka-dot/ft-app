@@ -3,6 +3,7 @@ import HeaderActions from "@/src/components/shared/HeaderActions";
 import GlassCard from "@/src/components/dashboard/boxes/GlassBox";
 import { HapticTab } from "@/src/components/haptic-tab";
 import CategoryList from "@/src/components/inventory/CategoryList";
+import PrintLabelsSheet from "@/src/components/codes/PrintLabelsSheet";
 import StockItem from "@/src/components/inventory/Item";
 import { Styles } from "@/src/constants/styles";
 import { Colors } from "@/src/constants/theme";
@@ -15,19 +16,24 @@ import { storedUnitPrice } from "@/src/types/inventory";
 import {
   scale,
   scaleFontSize,
+  ShowToastMessage,
   spacing,
 } from "@/src/utils/random";
+import { tl } from "@/src/i18n";
 import { router, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
   BanknoteArrowUp,
   Menu,
+  QrCode,
   Search,
+  Trash2,
   TrendingDown,
   TriangleAlert,
+  X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, ImageBackground, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, BackHandler, ImageBackground, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -144,6 +150,61 @@ const InventoryScreen = () => {
     });
   }, [stocks, searchValue, selectedCategory, sortBy]);
 
+  // ── choose several items (print codes or delete) ──
+  const deleteMany = useInventoryStore((state) => state.deleteMany);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [printIds, setPrintIds] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const toggle = (id: string) => {
+    setSelecting(true);
+    setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+  };
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+  };
+  const allPicked = filteredStocks.length > 0 && filteredStocks.every((item) => picked.includes(item.id));
+
+  // the phone's back button leaves selecting first
+  useEffect(() => {
+    if (!selecting) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      stopSelecting();
+      return true;
+    });
+    return () => sub.remove();
+  }, [selecting]);
+
+  const confirmDelete = () => {
+    const names = stocks.filter((item) => picked.includes(item.id)).map((item) => item.name);
+    const shown = names.slice(0, 5).join("\n") + (names.length > 5 ? `\n+ ${names.length - 5}` : "");
+    Alert.alert(
+      names.length === 1 ? tl("Delete this item?") : `${tl("Delete items")} (${names.length})?`,
+      `${shown}\n\n${tl("This cannot be undone.")}`,
+      [
+        { text: tl("Cancel"), style: "cancel" },
+        {
+          text: tl("Delete"),
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            const failed = await deleteMany(picked);
+            setDeleting(false);
+            if (failed.length) {
+              setPicked(failed); // keep those ticked so they can be tried again
+              ShowToastMessage({ title: `${failed.length} ${tl("could not be deleted")}`, preset: "error", haptic: "error" });
+            } else {
+              stopSelecting();
+              ShowToastMessage({ title: tl("Deleted"), preset: "done", haptic: "success" });
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const whiteIconOpacity = scrollY.interpolate({ inputRange: [0, HEADER_SCROLL_DISTANCE], outputRange: [1, 0], extrapolate: "clamp" });
@@ -217,7 +278,7 @@ const InventoryScreen = () => {
             style={{
               gap: spacing(16),
               paddingVertical: spacing(26),
-              paddingBottom: bottom + 100,
+              paddingBottom: bottom + (selecting ? 180 : 100),
             }}
           >
             {/* Search */}
@@ -262,9 +323,16 @@ const InventoryScreen = () => {
             </View>
 
             {/* List header */}
-            <Text style={[Styles.reg16, { color: countTextColor }]}>
-              {t("inventory.items", { count: stocks.length })}
-            </Text>
+            <View style={styles.listHead}>
+              <Text style={[Styles.reg16, { color: countTextColor }]}>
+                {t("inventory.items", { count: stocks.length })}
+              </Text>
+              {filteredStocks.length > 0 && (
+                <Pressable hitSlop={12} accessibilityRole="button" onPress={() => (selecting ? stopSelecting() : setSelecting(true))}>
+                  <Text style={[Styles.med14, { color: Colors.primary }]}>{tl(selecting ? "Cancel" : "Select")}</Text>
+                </Pressable>
+              )}
+            </View>
 
             {/* Items */}
             {loading && stocks.length === 0 ? (
@@ -280,13 +348,55 @@ const InventoryScreen = () => {
             ) : (
               <View style={{ gap: spacing(16) }}>
                 {filteredStocks.map((item) => (
-                  <StockItem key={item.id} item={item} />
+                  <StockItem
+                    key={item.id}
+                    item={item}
+                    selecting={selecting}
+                    selected={picked.includes(item.id)}
+                    onToggle={() => toggle(item.id)}
+                  />
                 ))}
               </View>
             )}
           </View>
         </View>
       </Animated.ScrollView>
+
+      {/* ── Bar for the chosen items ── */}
+      {selecting && (
+        <View style={[styles.pickBar, { bottom: bottom + 16, backgroundColor: isDark ? "#1f2937" : "white" }]}>
+          <View style={styles.pickRow}>
+            <Text style={[Styles.med14, { color: countTextColor }]}>{picked.length} {tl("selected")}</Text>
+            <View style={styles.pickRow}>
+              <Pressable hitSlop={8} onPress={() => setPicked(allPicked ? [] : filteredStocks.map((item) => item.id))}>
+                <Text style={[Styles.med14, { color: Colors.primary }]}>{tl(allPicked ? "Clear all" : "Select all")}</Text>
+              </Pressable>
+              <Pressable hitSlop={10} onPress={stopSelecting} accessibilityRole="button" accessibilityLabel={tl("Close")}>
+                <X size={20} color={countTextColor} />
+              </Pressable>
+            </View>
+          </View>
+          <View style={styles.pickRow}>
+            <Pressable
+              disabled={!picked.length || deleting}
+              onPress={() => setPrintIds(picked)}
+              style={[styles.pickBtn, { backgroundColor: Colors.primary, opacity: picked.length ? 1 : 0.4 }]}
+            >
+              <QrCode size={16} color="white" />
+              <Text style={[Styles.med14, { color: "white" }]}>{tl("Print codes")}</Text>
+            </Pressable>
+            <Pressable
+              disabled={!picked.length || deleting}
+              onPress={confirmDelete}
+              style={[styles.pickBtn, { backgroundColor: "#DC2626", opacity: picked.length ? 1 : 0.4 }]}
+            >
+              {deleting ? <ActivityIndicator size="small" color="white" /> : <Trash2 size={16} color="white" />}
+              <Text style={[Styles.med14, { color: "white" }]}>{tl("Delete")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+      <PrintLabelsSheet ids={printIds} onClose={() => setPrintIds(null)} />
 
       {/* ── Fixed overlay header background (transparent → theme color) ── */}
       <Animated.View
@@ -404,6 +514,22 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
   },
+  listHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  pickBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    borderRadius: 18,
+    padding: 14,
+    gap: 12,
+    shadowColor: "black",
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 10,
+  },
+  pickRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 14 },
+  pickBtn: { flex: 1, height: 44, borderRadius: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",

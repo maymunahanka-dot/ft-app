@@ -145,22 +145,28 @@ export default function AiScreen() {
   }, []);
   useEffect(scrollDown, [messages.length, sending, scrollDown]);
 
-  // Android (edge-to-edge): the screen does not shrink when the keyboard opens,
-  // so lift the message box by the keyboard height ourselves. iOS uses KeyboardAvoidingView.
+  // Keep the message box just above the keyboard. iOS: KeyboardAvoidingView lifts it.
+  // Android (edge-to-edge): the page does not shrink when the keyboard opens, so we lift it
+  // ourselves. The keyboard height Android reports leaves out the navigation bar, so that is added.
   const [kbHeight, setKbHeight] = useState(0);
+  const fullHeight = useRef(0); // page height with the keyboard closed
+  const [shrunkBy, setShrunkBy] = useState(0);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => {
       setKbHeight(e.endCoordinates.height);
       scrollDown();
     });
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKbHeight(0));
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setKbHeight(0));
     return () => {
       show.remove();
       hide.remove();
     };
   }, [scrollDown]);
-
+  const composerBottom =
+    !kbHeight ? Math.max(bottom, spacing(10))
+    : Platform.OS === "ios" ? spacing(8)
+    : Math.max(0, kbHeight + bottom - shrunkBy) + spacing(8);
   const limitReached = !!usage && usage.remaining <= 0;
 
   // Voice note → text (phone speech recognition, no AI tokens)
@@ -261,7 +267,15 @@ export default function AiScreen() {
   const canSend = !!input.trim() && !sending && !unavailable && !limitReached;
 
   return (
-    <View style={[styles.flex, { backgroundColor: c.bg }]}>
+    <View
+      style={[styles.flex, { backgroundColor: c.bg }]}
+      onLayout={(e) => {
+        // some phones do shrink the page for the keyboard: don't lift twice there
+        const h = e.nativeEvent.layout.height;
+        fullHeight.current = Math.max(fullHeight.current, h);
+        setShrunkBy(fullHeight.current - h);
+      }}
+    >
       <StatusBar style={isDark ? "light" : "dark"} />
 
       {/* Header */}
@@ -296,6 +310,7 @@ export default function AiScreen() {
           contentContainerStyle={[styles.body, messages.length === 0 && { flexGrow: 1, justifyContent: "center" }]}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={scrollDown}
+          onLayout={scrollDown} // stay on the last message when the keyboard opens
         >
           {loading ? (
             <ActivityIndicator color={Colors.primary} />
@@ -385,7 +400,7 @@ export default function AiScreen() {
         )}
 
         {/* Composer */}
-        <View style={[styles.composerWrap, { paddingBottom: kbHeight ? kbHeight + spacing(8) : Math.max(bottom, spacing(10)), backgroundColor: c.bg }]}>
+        <View style={[styles.composerWrap, { paddingBottom: composerBottom, backgroundColor: c.bg }]}>
           <View style={[styles.composer, { backgroundColor: c.card, borderColor: c.line }]}>
             <TextInput
               value={input}
@@ -419,7 +434,7 @@ export default function AiScreen() {
               )}
             </Pressable>
           </View>
-          <Text style={[styles.disclaimer, { color: c.muted }]}>{tl("AI can make mistakes. Check important numbers.")}</Text>
+          {!kbHeight && <Text style={[styles.disclaimer, { color: c.muted }]}>{tl("AI can make mistakes. Check important numbers.")}</Text>}
         </View>
       </KeyboardAvoidingView>
     </View>

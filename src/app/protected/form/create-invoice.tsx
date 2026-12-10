@@ -118,7 +118,7 @@ type Picker =
 
 const CreateInvoiceScreen = () => {
   useTranslation(); // re-render when the language changes
-  const params = useLocalSearchParams<{ clientId?: string; id?: string; invoiceId?: string }>();
+  const params = useLocalSearchParams<{ clientId?: string; id?: string; invoiceId?: string; prefillItemId?: string; prefillQty?: string }>();
   const clientId = params.clientId;
   // Edit mode: /protected/invoice/[id] (or ?invoiceId=) opens this same form with the invoice loaded
   const editId = String(params.invoiceId || params.id || "");
@@ -241,6 +241,27 @@ const CreateInvoiceScreen = () => {
     setAmountPaid(st === "Partially Paid" ? fromNaira(Number(inv.amountPaid) || 0) : "");
     setNotes(Array.isArray(inv.notes) ? inv.notes.join("\n") : inv.notes || "");
   }, [editing, fromNaira]);
+
+  // Opened from Smart Scan: start with the scanned item. Its stock goes down when the invoice is saved.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (isEdit || prefilled.current || !params.prefillItemId) return;
+    const stock = stocks.find((s) => s.id === params.prefillItemId);
+    if (!stock || fromNaira(0) === "") return; // stock list or exchange rate not loaded yet
+    prefilled.current = true;
+    setItems([
+      {
+        ...newItem(),
+        itemType: "Item",
+        category: stock.category,
+        description: stock.name,
+        quantity: params.prefillQty || "1",
+        price: fromNaira(storedUnitPrice(stock)),
+        inventoryItemId: stock.id,
+        inventoryItemName: stock.name,
+      },
+    ]);
+  }, [isEdit, params.prefillItemId, params.prefillQty, stocks, fromNaira]);
 
   // Edit mode but the invoice is gone (deleted, or stale link): back to the list
   useEffect(() => {

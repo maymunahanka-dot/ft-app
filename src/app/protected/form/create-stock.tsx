@@ -11,6 +11,7 @@ import { Colors } from "@/src/constants/theme";
 import { useTheme } from "@/src/context/ThemeContext";
 import { getCurrentUserEmail } from "@/src/lib/auth-utils";
 import { generateInventoryId } from "@/src/lib/inventory";
+import ItemCodeField from "@/src/components/codes/ItemCodeField";
 import SupplierFields from "@/src/components/inventory/SupplierFields";
 import { useDisplayCurrency } from "@/src/hooks/useDisplayCurrency";
 import { useInventoryStore } from "@/src/stores/inventorySlice";
@@ -23,7 +24,7 @@ import {
   scaleFontSize,
   spacing,
 } from "@/src/utils/random";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import ImageUploadField from "@/src/components/shared/ImageUploadField";
 import { ChevronDown, ChevronLeft } from "lucide-react-native";
@@ -46,6 +47,8 @@ import { t as tx } from "@/src/i18n";
 const CreateStockItemScreen = () => {
   const { t: tx } = useTranslation();
   const { symbol, toNaira, blockUntilRate } = useDisplayCurrency();
+  // Opened from Smart Scan: the scanned code is already filled in
+  const { barcode: scannedCode } = useLocalSearchParams<{ barcode?: string }>();
   const saveItem = useInventoryStore((state) => state.saveInventoryItem);
   const loading = useInventoryStore((state) => state.loading);
 
@@ -69,6 +72,7 @@ const CreateStockItemScreen = () => {
     id: generateInventoryId(),
     name: "",
     sku: "",
+    barcode: scannedCode ?? "",
     subcategory: "",
     category: "" as any,
     description: "",
@@ -178,6 +182,7 @@ const CreateStockItemScreen = () => {
         ...stockData,
         name: stockData.name.trim(),
         sku: stockData.sku.trim(),
+        barcode: (stockData.barcode ?? "").trim(),
         category: String(stockData.category).trim() as any,
         subcategory: stockData.subcategory.trim(),
         color: stockData.color.trim(),
@@ -195,7 +200,8 @@ const CreateStockItemScreen = () => {
         updatedAt: new Date().toISOString(),
       };
 
-      await saveItem(payload);
+      // Not saved (e.g. the code is already used): stay here so nothing typed is lost
+      if (!(await saveItem(payload))) return;
       handleBack();
     } catch (error) {
       console.log("Error creating inventory item:", error);
@@ -203,6 +209,7 @@ const CreateStockItemScreen = () => {
   };
 
   const handleBack = () => {
+    if (scannedCode && router.canGoBack()) return router.back();
     router.replace("/(tabs)/Inventory");
   };
 
@@ -270,6 +277,8 @@ const CreateStockItemScreen = () => {
                 />
                 {error.sku ? <Text style={{ ...Styles.reg12, color: "red", marginTop: 4 }}>{error.sku}</Text> : null}
               </View>
+
+              <ItemCodeField value={stockData.barcode ?? ""} onChange={(code) => handleDataChange("barcode", code)} />
 
               {/* Category (typed, like the web) */}
               <View style={Styles.inputContainer}>

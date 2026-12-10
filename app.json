@@ -82,6 +82,13 @@
           }
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "FashionTally uses the camera to scan the QR codes and barcodes on your stock.",
+          "recordAudioAndroid": false
+        }
+      ],
       "./plugins/withOptionalHardwareFeatures",
       [
         "expo-speech-recognition",
