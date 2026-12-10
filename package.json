@@ -58,7 +58,7 @@
     "jsbarcode": "^3.12.3",
     "lucide-react-native": "^0.562.0",
     "pressto": "^0.6.0",
-    "qrcode-generator": "^1.4.4",
+    "qrcode-generator": "1.4.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-i18next": "^18.0.1",
