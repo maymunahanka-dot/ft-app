@@ -11,9 +11,10 @@ import {
 } from "@/src/utils/random";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Check, Eye } from "lucide-react-native";
+import { Check, Pencil } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { t as tx } from "@/src/i18n";
 
 type Props = {
   item: InventoryItem;
@@ -44,7 +45,7 @@ const StockItem = ({ item, selecting = false, selected = false, onToggle }: Prop
   const tagBg = isDark ? "rgba(255,255,255,0.1)" : "rgba(229, 231, 235, 1)";
   const tagText = isDark ? "rgba(200,200,200,1)" : "rgba(106, 114, 130, 1)";
   const boxBg = isDark ? "rgba(22,152,141,0.12)" : "rgba(232, 245, 244, 1)";
-  const eyeBtnColor = isDark ? "rgba(180,180,180,1)" : "rgba(74, 85, 101, 1)";
+  const editBtnColor = isDark ? "rgba(180,180,180,1)" : "rgba(74, 85, 101, 1)";
   const outOfStock = item.status === "out-of-stock";
   const lowStock =
     item.status === "low-stock" ||
@@ -61,16 +62,22 @@ const StockItem = ({ item, selecting = false, selected = false, onToggle }: Prop
     : "rgba(198, 233, 212, 1)";
   const badgeTextColor = lowStock ? "rgba(166, 95, 0, 1)" : "rgba(21, 177, 83, 0.9)";
 
+  const openItem = () =>
+    router.push({ pathname: "/protected/view-inventory/[id]", params: { id: item.id } });
+  const editItem = () =>
+    router.push({ pathname: "/protected/inventory/[id]", params: { id: item.id } });
+
   return (
     <Pressable
-      // press and hold starts choosing several items
+      // a tap opens the item; press and hold starts choosing several items
       onLongPress={onToggle}
-      onPress={selecting ? onToggle : undefined}
+      onPress={selecting ? onToggle : openItem}
+      accessibilityRole="button"
       accessibilityState={selecting ? { selected } : undefined}
       style={[styles.container, { backgroundColor: cardBg, borderColor: cardBorder }, selected && styles.selected]}
     >
       <View style={[styles.row, { alignItems: "flex-start" }]}>
-        <View style={[styles.startRow, { gap: spacing(12) }]}>
+        <View style={[styles.startRow, { flex: 1, gap: spacing(12) }]}>
           <LinearGradient
             colors={["rgba(22, 152, 141, 1)", "rgba(13, 107, 98, 1)"]}
             style={styles.iconWrapper}
@@ -86,7 +93,8 @@ const StockItem = ({ item, selecting = false, selected = false, onToggle }: Prop
             </Text>
           </LinearGradient>
 
-          <View style={{ gap: spacing(5) }}>
+          {/* flex: 1 makes a long name wrap instead of running under the edit button */}
+          <View style={{ flex: 1, gap: spacing(5) }}>
             <Text style={[Styles.reg14, { color: textColor }]}>
               {item.name}
             </Text>
@@ -109,21 +117,18 @@ const StockItem = ({ item, selecting = false, selected = false, onToggle }: Prop
 
         <View style={[styles.gapRow]}>
           {selecting ? (
-            <View style={[styles.tick, { borderColor: selected ? Colors.primary : eyeBtnColor }, selected && { backgroundColor: Colors.primary }]}>
+            <View style={[styles.tick, { borderColor: selected ? Colors.primary : editBtnColor }, selected && { backgroundColor: Colors.primary }]}>
               {selected && <Check size={14} color="white" strokeWidth={3} />}
             </View>
           ) : (
           <Pressable
-            hitSlop={20}
-            style={styles.actionBtn}
-            onPress={() => {
-              router.push({
-                pathname: "/protected/view-inventory/[id]",
-                params: { id: item.id },
-              });
-            }}
+            hitSlop={6}
+            style={[styles.actionBtn, { backgroundColor: boxBg }]}
+            accessibilityRole="button"
+            accessibilityLabel={tx("auto.editItem_6ab4")}
+            onPress={editItem}
           >
-            <Eye size={scale(15)} color={eyeBtnColor} />
+            <Pencil size={scale(15)} color={Colors.primary} />
           </Pressable>
           )}
         </View>
@@ -217,8 +222,10 @@ const styles = StyleSheet.create({
     borderRadius: 100,
   },
   actionBtn: {
-    width: 32,
-    aspectRatio: 1,
+    width: 36,
+    height: 36,
+    marginLeft: spacing(12),
+    borderRadius: 10,
     justifyContent: "center",
     alignItems: "center",
   },

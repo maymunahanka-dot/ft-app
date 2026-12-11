@@ -46,6 +46,8 @@ export type LabelOptions = {
   showPrice: boolean;
   showCode: boolean;
   showSku: boolean;
+  /** the brand logo as a data URL; left out when there is none or it is switched off */
+  logo?: string | null;
   /** how to write the item's price */
   priceText: (item: InventoryItem) => string;
 };
@@ -108,6 +110,20 @@ function wrap(text: string, size: number, maxW: number) {
   return [text.slice(0, at), fit(text.slice(at).trim(), size, maxW)];
 }
 
+type LogoBox = { w: number; h: number; align: "xMinYMid" | "xMidYMid" };
+const LOGO_GAP = 0.8;
+
+/** Where the logo goes: above the text (QR) or above the bars (barcode). null = no room. */
+function logoBox(L: LabelLayout, qr: boolean, maxW: number, textH: number): LogoBox | null {
+  // barcodes must keep 6 mm of bar height to scan well
+  const room = (qr ? L.h - 3 - textH : L.h - 9 - textH) - LOGO_GAP;
+  const h = Math.min(L.h * (qr ? 0.26 : 0.22), room);
+  return h >= 2.5 ? { w: maxW, h, align: qr ? "xMinYMid" : "xMidYMid" } : null;
+}
+
+const logoImage = (href: string, x: number, y: number, box: LogoBox) =>
+  `<image href="${esc(href)}" xlink:href="${esc(href)}" x="${r(x)}" y="${r(y)}" width="${r(box.w)}" height="${r(box.h)}" preserveAspectRatio="${box.align} meet"/>`;
+
 /** Inside of one label, drawn in millimetres */
 function labelInner(item: InventoryItem, o: LabelOptions) {
   const L = LABEL_LAYOUTS[o.layout];
@@ -135,13 +151,18 @@ function labelInner(item: InventoryItem, o: LabelOptions) {
   if (o.showPrice) lines.push({ t: fit(o.priceText(item), priceSize, maxW), size: priceSize, bold: true });
 
   const textH = lines.reduce((s, l) => s + l.size * 1.25, 0);
-  const barH = Math.max(6, Math.min(L.h * 0.45, L.h - 4 - textH));
-  const barTop = Math.max(1.5, (L.h - barH - textH - 1) / 2);
+  const logo = o.logo ? logoBox(L, qr, maxW, textH) : null;
+  const logoH = logo ? logo.h + LOGO_GAP : 0;
+  const barH = Math.max(6, Math.min(L.h * 0.45, L.h - 3 - logoH - textH));
+  const top = Math.max(1, (L.h - logoH - (qr ? 0 : barH + 1) - textH) / 2);
+  const barTop = top + logoH;
   let out = qr
     ? codeInBox(code, "qr", pad, (L.h - side) / 2, side, side)
     : codeInBox(code, "barcode", pad + 1, barTop, L.w - (pad + 1) * 2, barH);
 
-  let y = qr ? (L.h - textH) / 2 : barTop + barH + 1;
+  if (logo && o.logo) out += logoImage(o.logo, qr ? pad * 2 + side : pad, top, logo);
+
+  let y = qr ? top + logoH : barTop + barH + 1;
   const x = qr ? pad * 2 + side : L.w / 2;
   for (const l of lines) {
     const extra = `${l.bold ? ' font-weight="bold"' : ""}${qr ? "" : ' text-anchor="middle"'}`;
@@ -154,7 +175,24 @@ function labelInner(item: InventoryItem, o: LabelOptions) {
 /** One label, for the preview */
 export function labelSvg(item: InventoryItem, o: LabelOptions) {
   const L = LABEL_LAYOUTS[o.layout];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.w} ${L.h}"><rect width="${L.w}" height="${L.h}" fill="#fff"/>${labelInner(item, o)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${L.w} ${L.h}"><rect width="${L.w}" height="${L.h}" fill="#fff"/>${labelInner(item, o)}</svg>`;
+}
+
+/**
+ * Keeps the (big) logo once per drawing: the first label holds the picture and the others
+ * point to it, so 200 labels don't carry 200 copies of the logo.
+ */
+function shareLogo() {
+  const seen = new Map<string, string>();
+  return (inner: string) =>
+    inner.replace(/<image ([^>]*?) x="([^"]*)" y="([^"]*)" (width="[^"]*" height="[^"]*" preserveAspectRatio="[^"]*")\/>/, (_all, href, x, y, box) => {
+      const first = seen.get(box);
+      const at = `transform="translate(${x} ${y})"`;
+      if (first) return `<use href="#${first}" xlink:href="#${first}" ${at}/>`;
+      const id = `ft-logo-${seen.size}`;
+      seen.set(box, id);
+      return `<g ${at}><image id="${id}" ${href} ${box}/></g>`;
+    });
 }
 
 /** Every label to make, copies included (each item is drawn once) */
@@ -164,7 +202,8 @@ function allLabels(entries: LabelEntry[], o: LabelOptions) {
     .flatMap((e) => {
       const inner = labelInner(e.item, o);
       return Array.from({ length: Math.max(1, Math.floor(e.copies) || 1) }, () => inner);
-    });
+    })
+    .map(shareLogo());
 }
 
 /** Printable page(s). Width and height are the paper size in points, for expo-print. */
@@ -188,7 +227,7 @@ export function labelsDocument(entries: LabelEntry[], o: LabelOptions) {
         return `<g transform="translate(${x} ${y})">${inner}</g>`;
       })
       .join("");
-    pages.push(`<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${viewH}">${body}</svg></div>`);
+    pages.push(`<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${viewH}">${body}</svg></div>`);
   }
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>FashionTally labels</title><style>
     @page { size: ${L.sheet ? "A4" : `${W}mm ${H}mm`}; margin: 0; }
@@ -223,6 +262,6 @@ export function labelsPicture(entries: LabelEntry[], o: LabelOptions) {
       return `<g transform="translate(${x} ${y})"><rect width="${L.w}" height="${L.h}" fill="#fff" stroke="#bbb" stroke-width="0.15" stroke-dasharray="1 0.8"/>${inner}</g>`;
     })
     .join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${r(W)} ${r(H)}"><rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${r(W)} ${r(H)}"><rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
   return { svg, width, height, count: labels.length };
 }

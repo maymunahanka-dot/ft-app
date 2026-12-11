@@ -23,6 +23,7 @@ import {
   ChevronLeft,
   Dot,
   Package,
+  Pencil,
   Phone,
   Ruler,
   Trash2,
@@ -30,6 +31,7 @@ import {
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -214,12 +216,20 @@ const OrderDetailScreen = () => {
 
   const handleDeleteOrder = async () => {
     try {
-      await deleteOrder(order?.id ?? "");
-      handleBack();
+      const deletedId = order?.id ?? "";
+      await deleteOrder(deletedId);
+      // stay here if it could not be deleted
+      if (!useOrderStore.getState().orders.some((prev) => prev.id === deletedId)) handleBack();
     } catch (err) {
       console.error("Error deleting order", err);
     }
   };
+
+  const confirmDelete = () =>
+    Alert.alert(tl("Delete this order?"), tl("This cannot be undone."), [
+      { text: tl("Cancel"), style: "cancel" },
+      { text: tl("Delete"), style: "destructive", onPress: handleDeleteOrder },
+    ]);
 
   const handleBack = () => {
     router.replace("/(tabs)/Orders");
@@ -253,13 +263,30 @@ const OrderDetailScreen = () => {
             <Text style={[styles.reg24, { color: textColor }]}>{tx("auto.orderDetails_abb7")}</Text>
           </View>
 
-          <Pressable onPress={handleDeleteOrder}>
-            {loading ? (
-              <ActivityIndicator size={scale(20)} color={"red"} />
-            ) : (
-              <Trash2 size={scale(20)} color={"red"} strokeWidth={1.5} />
-            )}
-          </Pressable>
+          {order && (
+            <View style={styles.headerActions}>
+              <HapticTab
+                style={[styles.headerBtn, { backgroundColor: isDark ? "rgba(22,152,141,0.18)" : "rgba(232, 245, 244, 1)" }]}
+                accessibilityLabel={tl("Edit order")}
+                onPress={() => router.push({ pathname: "/protected/form/create-order", params: { orderId: order.id } })}
+              >
+                <Pencil size={scale(16)} color={Colors.primary} />
+              </HapticTab>
+              <Pressable
+                style={[styles.headerBtn, { backgroundColor: isDark ? "rgba(231,0,11,0.15)" : "rgba(254, 242, 242, 1)" }]}
+                accessibilityRole="button"
+                accessibilityLabel={tl("Delete")}
+                onPress={confirmDelete}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator size="small" color="rgba(231, 0, 11, 1)" />
+                ) : (
+                  <Trash2 size={scale(16)} color="rgba(231, 0, 11, 1)" />
+                )}
+              </Pressable>
+            </View>
+          )}
         </View>
 
         <ScrollView
@@ -523,10 +550,22 @@ const OrderDetailScreen = () => {
 export default OrderDetailScreen;
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: "row",
+    gap: spacing(10),
+  },
+  headerBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 12,
+  },
   header: {
+    flex: 1,
     flexDirection: "row",
     justifyContent: "flex-start",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: spacing(8),
   },
   col: {

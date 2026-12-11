@@ -78,8 +78,29 @@ const orderTypeToCategory = (orderType: string) => {
   }
 };
 
+/** The other way round, for editing. Several types share a category, so this is a best guess. */
+const categoryToOrderType = (saved?: string) => {
+  if (!saved) return "";
+  if (ORDER_TYPES.some((o) => o.value === saved)) return saved;
+  switch (saved) {
+    case "Dresses":
+      return "evening_dress";
+    case "Tops":
+      return "casual_wear";
+    case "Uniforms":
+      return "traditional_wear";
+    default:
+      return "custom_design";
+  }
+};
+
 type MeasurementRow = { id: number; field: string; value: string };
-type ExtraItem = { id: number; name: string; price: string };
+/** saved = the price as it was loaded, so an untouched price keeps its exact Naira value */
+type SavedMoney = { text: string; naira: number };
+type ExtraItem = { id: number; name: string; price: string; saved?: SavedMoney };
+type SavedForm = { orderType: string; base: SavedMoney; deposit: SavedMoney; measurements: string };
+
+const rowsKey = (rows: MeasurementRow[]) => JSON.stringify(rows.map((r) => [r.field, r.value]));
 
 const num = (v: string) => {
   const n = parseFloat(String(v).replace(/,/g, ""));
@@ -98,14 +119,22 @@ const measurementRows = (client?: Client | null): MeasurementRow[] => {
   return rows.length ? rows : [{ id: nextId(), field: "", value: "" }];
 };
 
+/** New order, or (with an orderId) editing one. The key gives every order a fresh form. */
 const CreateOrderScreen = () => {
+  const { orderId } = useLocalSearchParams<{ orderId?: string }>();
+  return <OrderForm key={orderId || "new"} orderId={orderId} />;
+};
+
+const OrderForm = ({ orderId }: { orderId?: string }) => {
   const { t: tx } = useTranslation();
   const { clientId } = useLocalSearchParams<{ clientId?: string }>();
+  // "any": orders carry extra fields (basePrice, additionalItems...) that the type doesn't list
+  const editing: any = useOrderStore((state) => (orderId ? state.orders.find((o) => o.id === orderId) : undefined));
   const clients = useClientStore((state) => state.clients);
   const foundClient = clients.find((prev) => prev.id === clientId?.toString());
 
-  const createOrder = useOrderStore((state) => state.saveOrder);
-  const { symbol, toNaira, blockUntilRate } = useDisplayCurrency();
+  const saveOrder = useOrderStore((state) => state.saveOrder);
+  const { symbol, toNaira, fromNaira, isForeign, ngnPerUnit, blockUntilRate } = useDisplayCurrency();
   const loading = useOrderStore((state) => state.loading);
 
   const { isDark } = useTheme();
@@ -155,6 +184,50 @@ const CreateOrderScreen = () => {
   const [measurements, setMeasurements] = useState<MeasurementRow[]>([{ id: nextId(), field: "", value: "" }]);
   const [extraItems, setExtraItems] = useState<ExtraItem[]>([]);
   const [error, setError] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<SavedForm | null>(null);
+
+  // Editing: fill the form once, when the order (and the exchange rate, if needed) is ready
+  useEffect(() => {
+    if (!editing || saved || (isForeign && !ngnPerUnit)) return;
+    const money = (naira: number): SavedMoney => ({ naira, text: naira ? fromNaira(naira) : "" });
+    const items: ExtraItem[] = (Array.isArray(editing.additionalItems) ? editing.additionalItems : []).map((it: any) => {
+      const price = money(Number(it?.price) || 0);
+      return { id: nextId(), name: String(it?.name ?? ""), price: price.text, saved: price };
+    });
+    const itemsNaira = items.reduce((sum, it) => sum + (it.saved?.naira ?? 0), 0);
+    const base = money(Number(editing.basePrice) || Math.max((Number(editing.price) || 0) - itemsNaira, 0));
+    const paid = money(Number(editing.depositPaid) || Number(editing.deposit) || 0);
+    const orderType = categoryToOrderType(editing.garmentType || editing.category);
+    const rows: MeasurementRow[] = Object.entries(editing.measurements ?? {})
+      .filter(([, v]) => (typeof v === "string" || typeof v === "number") && String(v).trim() !== "")
+      .map(([field, v]) => ({ id: nextId(), field, value: String(v) }));
+    const measurementList = rows.length ? rows : [{ id: nextId(), field: "", value: "" }];
+
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setForm({
+      clientName: editing.clientName ?? "",
+      clientEmail: editing.clientEmail ?? "",
+      clientPhone: editing.clientPhone ?? "",
+      orderType,
+      designStyleName: editing.garmentDescription || editing.name || "",
+      fabric: editing.fabric ?? "",
+      quantity: String(editing.quantity || 1),
+      dueDate: String(editing.dueDate ?? "").slice(0, 10),
+      basePrice: base.text,
+      depositPaid: paid.text,
+      specialInstructions: editing.specialInstructions || editing.notes || "",
+    });
+    setMeasurements(measurementList);
+    setExtraItems(items);
+    setSelectedClient(clients.find((c) => c.id === editing.clientId) ?? null);
+    setSaved({ orderType, base, deposit: paid, measurements: rowsKey(measurementList) });
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, saved, isForeign, ngnPerUnit]);
+
+  /** What was typed, in Naira. Text that wasn't changed keeps its exact saved value. */
+  const nairaOf = (text: string, before?: SavedMoney) =>
+    before && before.text === text ? before.naira : (toNaira(num(text)) ?? 0);
 
   const setField = (field: keyof typeof form, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -187,13 +260,14 @@ const CreateOrderScreen = () => {
     const e: Record<string, string> = {};
     // Picking a client is optional; without one, the client's details are required
     if (!selectedClient && !form.clientName.trim()) e.clientName = tx("auto.clientNameIsRequiredWhen_03b7");
-    if (!selectedClient && !form.clientEmail.trim()) e.clientEmail = tx("auto.clientEmailIsRequiredWhen_f67d");
-    if (!selectedClient && !form.clientPhone.trim()) e.clientPhone = tx("auto.clientPhoneIsRequiredWhen_e348");
+    if (!selectedClient && !form.clientEmail.trim() && !(editing && !editing.clientEmail)) e.clientEmail = tx("auto.clientEmailIsRequiredWhen_f67d");
+    if (!selectedClient && !form.clientPhone.trim() && !(editing && !editing.clientPhone)) e.clientPhone = tx("auto.clientPhoneIsRequiredWhen_e348");
     if (!form.orderType) e.orderType = tx("auto.orderTypeIsRequired_09e1");
     if (!form.designStyleName.trim()) e.designStyleName = tx("auto.designStyleNameIsRequired_8df7");
-    if (!form.fabric) e.fabric = tx("auto.fabricTypeIsRequired_526b");
+    // an older order saved without some details can still be edited
+    if (!form.fabric && !(editing && !editing.fabric)) e.fabric = tx("auto.fabricTypeIsRequired_526b");
     if (!form.quantity || num(form.quantity) <= 0) e.quantity = tx("auto.validQuantityIsRequired_3cb2");
-    if (!form.dueDate) e.dueDate = tx("auto.deliveryDateIsRequired_c596");
+    if (!form.dueDate && !(editing && !editing.dueDate)) e.dueDate = tx("auto.deliveryDateIsRequired_c596");
     if (!form.basePrice || num(form.basePrice) <= 0) e.basePrice = tx("auto.validBasePriceIsRequired_ecd5");
     if (deposit < 0) e.depositPaid = tx("auto.depositCannotBeNegative_d7f8");
     else if (deposit > totalAmount) e.depositPaid = tx("auto.depositCannotBeGreaterThan_5b85");
@@ -201,15 +275,16 @@ const CreateOrderScreen = () => {
     return Object.keys(e).length === 0;
   };
 
-  const handleCreateOrder = async () => {
+  const handleSave = async () => {
+    if (orderId && !saved) return; // still loading the order
     if (!validateForm() || blockUntilRate()) return;
 
     try {
       const preparedItems = extraItems
         .filter((item) => item.name.trim() && item.price !== "")
-        .map((item) => ({ name: item.name.trim(), price: toNaira(num(item.price)) ?? 0 }));
-      const base = toNaira(num(form.basePrice)) ?? 0;
-      const depositNaira = toNaira(deposit) ?? 0;
+        .map((item) => ({ name: item.name.trim(), price: nairaOf(item.price, item.saved) }));
+      const base = nairaOf(form.basePrice, saved?.base);
+      const depositNaira = nairaOf(form.depositPaid, saved?.deposit);
       const totalPrice = base + preparedItems.reduce((sum, item) => sum + item.price, 0);
 
       // Measurements are saved as { field: number }, like the web
@@ -220,6 +295,36 @@ const CreateOrderScreen = () => {
       });
 
       const now = new Date().toISOString();
+      if (orderId) {
+        // Only what this form changes: the status, order date and owner stay as they are
+        const changes: any = {
+          id: orderId,
+          clientId: selectedClient?.id || (form.clientName.trim() === (editing?.clientName ?? "").trim() ? editing?.clientId || "" : ""),
+          clientName: form.clientName.trim(),
+          clientPhone: form.clientPhone.trim(),
+          clientEmail: form.clientEmail.trim(),
+          garmentDescription: form.designStyleName.trim(),
+          name: form.designStyleName.trim(),
+          fabric: form.fabric,
+          quantity: num(form.quantity) || 1,
+          dueDate: form.dueDate,
+          basePrice: base,
+          additionalItems: preparedItems,
+          price: totalPrice,
+          deposit: depositNaira,
+          depositPaid: depositNaira,
+          balance: totalPrice - depositNaira,
+          balanceDue: totalPrice - depositNaira,
+          specialInstructions: form.specialInstructions.trim(),
+          paymentStatus: depositNaira >= totalPrice ? "paid" : depositNaira > 0 ? "partial" : "unpaid",
+          updatedAt: now,
+        };
+        if (form.orderType !== saved?.orderType) changes.garmentType = orderTypeToCategory(form.orderType);
+        if (rowsKey(measurements) !== saved?.measurements) changes.measurements = savedMeasurements;
+        if (await saveOrder(changes)) handleBack();
+        return;
+      }
+
       const payload = {
         id: GenerateOrderId(),
         clientId: selectedClient?.id || "",
@@ -251,19 +356,22 @@ const CreateOrderScreen = () => {
         updatedAt: now,
       } as unknown as Order;
 
-      await createOrder(payload);
-      handleBack();
+      if (await saveOrder(payload)) handleBack();
     } catch (err) {
-      console.error("Error creating order", err);
+      console.error("Error saving order", err);
     }
   };
 
   const handleBack = () => {
+    if (orderId && router.canGoBack()) {
+      router.back(); // to the order being edited
+      return;
+    }
     router.replace("/(tabs)/Orders");
   };
 
   const optionLabel = (list: { value: string; label: string }[], value: string) =>
-    list.find((o) => o.value === value)?.label ?? "";
+    list.find((o) => o.value === value)?.label ?? value;
 
   return (
     <>
@@ -274,7 +382,7 @@ const CreateOrderScreen = () => {
           <HapticTab style={{ width: 32, aspectRatio: 1, justifyContent: "center", alignItems: "center" }} onPress={handleBack}>
             <ChevronLeft size={scale(20)} color={isDark ? "rgba(200,200,200,1)" : "rgba(54, 65, 83, 1)"} strokeWidth={1.5} />
           </HapticTab>
-          <Text style={[styles.reg24, { color: textColor }]}>{tx("auto.createOrder_f69d")}</Text>
+          <Text style={[styles.reg24, { color: textColor }]}>{orderId ? tl("Edit order") : tx("auto.createOrder_f69d")}</Text>
         </View>
 
         <KeyboardAvoidingView
@@ -591,7 +699,7 @@ const CreateOrderScreen = () => {
               </View>
 
               <View style={styles.button}>
-                <PrimaryButton title={tx("auto.createOrder_0289")} onPress={handleCreateOrder} loading={loading} />
+                <PrimaryButton title={orderId ? tl("Save changes") : tx("auto.createOrder_0289")} onPress={handleSave} loading={loading} />
               </View>
             </View>
           </ScrollView>

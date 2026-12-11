@@ -9,6 +9,7 @@ import { StatusBar } from "expo-status-bar";
 import { ChevronLeft, Pencil, Trash2 } from "lucide-react-native";
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   Image,
   Pressable,
@@ -53,11 +54,18 @@ const ViewDesignItemScreen = () => {
     if (!foundDesign) return;
     try {
       await deleteDesign(foundDesign.id);
-      router.back();
+      // stay here if it could not be deleted
+      if (!useDesignStore.getState().designs.some((d) => d.id === foundDesign.id)) handleBack();
     } catch (err) {
       console.error("Error deleting design", err);
     }
   };
+
+  const confirmDelete = () =>
+    Alert.alert(tl("Delete this design?"), tl("This cannot be undone."), [
+      { text: tl("Cancel"), style: "cancel" },
+      { text: tl("Delete"), style: "destructive", onPress: handleDeleteDesign },
+    ]);
 
   const handleBack = () => router.replace("/(tabs)/Designs");
 
@@ -74,11 +82,33 @@ const ViewDesignItemScreen = () => {
         >
           <ChevronLeft size={scale(20)} color={chevronColor} strokeWidth={1.5} />
         </HapticTab>
-        <Text style={[styles.reg16, { color: headerTitleColor, flex: 1, textAlign: "center" }]}>
+        <Text style={[styles.reg16, { color: headerTitleColor, flex: 1 }]} numberOfLines={1}>
           {tx("auto.designDetails_583c")}
         </Text>
-        {/* spacer to keep title centered */}
-        <View style={styles.backBtn} />
+        {foundDesign && (
+          <View style={styles.headerActions}>
+            <HapticTab
+              style={[styles.headerBtn, { backgroundColor: isDark ? "rgba(22,152,141,0.18)" : "rgba(232, 245, 244, 1)" }]}
+              accessibilityLabel={tx("auto.editDesign_1317")}
+              onPress={() => router.push({ pathname: "/protected/design/[id]", params: { id: foundDesign.id } })}
+            >
+              <Pencil size={scale(16)} color={Colors.primary} />
+            </HapticTab>
+            <Pressable
+              style={[styles.headerBtn, { backgroundColor: deleteBtnBg }]}
+              accessibilityRole="button"
+              accessibilityLabel={tl("Delete")}
+              onPress={confirmDelete}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="rgba(231, 0, 11, 1)" />
+              ) : (
+                <Trash2 size={scale(16)} color="rgba(231, 0, 11, 1)" />
+              )}
+            </Pressable>
+          </View>
+        )}
       </View>
 
       <ScrollView
@@ -154,34 +184,6 @@ const ViewDesignItemScreen = () => {
               </Text>
             </View>
           </View>
-
-          {/* action buttons */}
-          <View style={[styles.row, { flex: 1, gap: spacing(80), alignItems: "flex-end" }]}>
-            <HapticTab
-              style={styles.primaryBtn}
-              onPress={() =>
-                router.push({
-                  pathname: "/protected/design/[id]",
-                  params: { id: foundDesign?.id ?? "" },
-                })
-              }
-            >
-              <Pencil size={scale(18)} color="white" />
-              <Text style={styles.btnText}>{tx("auto.editDesign_1317")}</Text>
-            </HapticTab>
-
-            <Pressable
-              style={[styles.deleteBtn, { backgroundColor: deleteBtnBg }]}
-              onPress={handleDeleteDesign}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="rgba(231, 0, 11, 1)" />
-              ) : (
-                <Trash2 size={scale(15)} color="rgba(231, 0, 11, 1)" />
-              )}
-            </Pressable>
-          </View>
         </View>
       </ScrollView>
     </View>
@@ -200,6 +202,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing(16),
     paddingTop: spacing(12),
     paddingBottom: spacing(8),
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: spacing(10),
+  },
+  headerBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 12,
   },
   backBtn: {
     width: 32,
@@ -232,11 +245,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: spacing(20),
   },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
   designImg: {
     width: "100%",
     height: SCREEN_HEIGHT * 0.4,
@@ -257,28 +265,5 @@ const styles = StyleSheet.create({
   notebox: {
     padding: spacing(12),
     borderRadius: 14,
-  },
-  primaryBtn: {
-    flex: 1,
-    height: 56,
-    backgroundColor: "rgba(22, 152, 141, 1)",
-    gap: spacing(8),
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 16,
-  },
-  deleteBtn: {
-    width: 66,
-    height: 56,
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 16,
-  },
-  btnText: {
-    fontFamily: "regular",
-    fontSize: scaleFontSize(16),
-    color: "white",
-    lineHeight: 24,
   },
 });

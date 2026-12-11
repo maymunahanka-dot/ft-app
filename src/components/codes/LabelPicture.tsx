@@ -9,7 +9,7 @@ const script = (p: Picture) => `
   (function () {
     var send = function (o) { window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
     var im = new Image();
-    im.onload = function () {
+    var draw = function () {
       try {
         var cv = document.createElement("canvas");
         cv.width = ${p.width}; cv.height = ${p.height};
@@ -17,6 +17,8 @@ const script = (p: Picture) => `
         send({ url: cv.toDataURL("image/png") });
       } catch (e) { send({ error: String(e) }); }
     };
+    // iPhones say "loaded" before the logo inside the drawing is ready: wait a little
+    im.onload = function () { setTimeout(draw, ${p.svg.includes("<image") ? 500 : 0}); };
     im.onerror = function () { send({ error: "draw" }); };
     im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(${JSON.stringify(p.svg).replace(/</g, "\\u003c")});
   })();`;

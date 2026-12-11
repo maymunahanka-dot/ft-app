@@ -6,8 +6,10 @@ import { Colors } from "@/src/constants/theme";
 import { useDisplayCurrency } from "@/src/hooks/useDisplayCurrency";
 import { tl } from "@/src/i18n";
 import { barcodeOk, CodeType, LABEL_LAYOUTS, LabelLayoutId, LabelOptions, labelsPicture, labelSvg, normalizeCode } from "@/src/lib/itemCodes";
+import { loadLabelLogo } from "@/src/lib/labelLogo";
 import { downloadLabelsPdf, printLabels, sharePicture } from "@/src/lib/labelOutput";
 import { useInventoryStore } from "@/src/stores/inventorySlice";
+import { useUserStore } from "@/src/stores/userSlice";
 import { InventoryItem, storedUnitPrice } from "@/src/types/inventory";
 import { formatForeign, formatMoney } from "@/src/utils/exchangeRate";
 import { scaleFontSize, spacing } from "@/src/utils/random";
@@ -31,13 +33,15 @@ type Prefs = {
   a4: LabelLayoutId;
   roll: LabelLayoutId;
   type: CodeType;
+  showLogo: boolean;
   showName: boolean;
   showPrice: boolean;
   showCode: boolean;
   showSku: boolean;
 };
-const DEFAULTS: Prefs = { printer: "normal", a4: "a4_24", roll: "roll_50x25", type: "qr", showName: true, showPrice: true, showCode: true, showSku: false };
-const SHOW: { key: "showName" | "showPrice" | "showCode" | "showSku"; label: string }[] = [
+const DEFAULTS: Prefs = { printer: "normal", a4: "a4_24", roll: "roll_50x25", type: "qr", showLogo: true, showName: true, showPrice: true, showCode: true, showSku: false };
+const SHOW: { key: "showLogo" | "showName" | "showPrice" | "showCode" | "showSku"; label: string }[] = [
+  { key: "showLogo", label: "Brand logo" },
   { key: "showName", label: "Item name" },
   { key: "showPrice", label: "Price" },
   { key: "showCode", label: "Code" },
@@ -79,6 +83,35 @@ function Sheet({ ids, onClose }: { ids: string[]; onClose: () => void }) {
       .catch(() => {});
   }, []);
 
+  // the brand logo, made ready to draw; "loading" holds the buttons so no label goes out without it
+  const logoUrl = String(useUserStore((s) => s.brandSetting?.logoUrl) ?? "").trim();
+  const [logo, setLogo] = useState<{ url: string; data: string | null } | null>(null);
+  useEffect(() => {
+    if (!logoUrl) return;
+    let alive = true;
+    const done = (data: string | null) => alive && setLogo((was) => (was?.url === logoUrl ? was : { url: logoUrl, data }));
+    const giveUp = setTimeout(() => done(null), 10000);
+    loadLabelLogo(logoUrl)
+      .then(done)
+      .catch((e) => {
+        console.warn("Label logo failed:", e?.message ?? e);
+        done(null);
+      });
+    return () => {
+      alive = false;
+      clearTimeout(giveUp);
+    };
+  }, [logoUrl]);
+  const logoNow = logo?.url === logoUrl ? logo : null;
+  const logoLoading = prefs.showLogo && !!logoUrl && !logoNow;
+  const logoNote = !prefs.showLogo
+    ? ""
+    : !logoUrl
+      ? "Add your logo in Brand details to show it on labels."
+      : logoNow && !logoNow.data
+        ? "Your logo could not be loaded. Labels will print without it."
+        : "";
+
   const change = (patch: Partial<Prefs>) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
@@ -97,6 +130,7 @@ function Sheet({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const options: LabelOptions = {
     layout,
     type: prefs.type,
+    logo: prefs.showLogo ? logoNow?.data : null,
     showName: prefs.showName,
     showPrice: prefs.showPrice,
     showCode: prefs.showCode,
@@ -204,7 +238,7 @@ function Sheet({ ids, onClose }: { ids: string[]; onClose: () => void }) {
           {preview && (
             <View style={[styles.previewBox, { backgroundColor: c.card }]}>
               <View style={styles.preview}>
-                <SvgXml key={`${layout}-${prefs.type}`} xml={preview} width={230} height={(230 * L.h) / L.w} />
+                <SvgXml key={`${layout}-${prefs.type}-${!!options.logo}`} xml={preview} width={230} height={(230 * L.h) / L.w} />
               </View>
               <Text style={[styles.small, { color: c.sub }]}>{tl("Preview")}</Text>
             </View>
@@ -251,6 +285,7 @@ function Sheet({ ids, onClose }: { ids: string[]; onClose: () => void }) {
                 />
               </View>
             ))}
+            {!!logoNote && <Text style={[styles.small, { color: c.sub }]}>{tl(logoNote)}</Text>}
           </Group>
 
           {ready.length > 0 && (
@@ -284,10 +319,10 @@ function Sheet({ ids, onClose }: { ids: string[]; onClose: () => void }) {
             {total} {tl(total === 1 ? "label" : "labels")}
           </Text>
           <View style={styles.footRow}>
-            <Btn style={styles.flex} icon={FileText} title="PDF" loading={busy === "pdf"} disabled={!total || !!busy} onPress={() => run("pdf", () => downloadLabelsPdf(entries, options))} />
-            <Btn style={styles.flex} icon={ImageIcon} title="Image" loading={busy === "image"} disabled={!total || !!busy} onPress={downloadImage} />
+            <Btn style={styles.flex} icon={FileText} title="PDF" loading={busy === "pdf"} disabled={!total || !!busy || logoLoading} onPress={() => run("pdf", () => downloadLabelsPdf(entries, options))} />
+            <Btn style={styles.flex} icon={ImageIcon} title="Image" loading={busy === "image"} disabled={!total || !!busy || logoLoading} onPress={downloadImage} />
             {prefs.printer !== "app" && (
-              <Btn style={styles.flex} kind="primary" icon={Printer} title="Print" loading={busy === "print"} disabled={!total || !!busy} onPress={() => run("print", () => printLabels(entries, options))} />
+              <Btn style={styles.flex} kind="primary" icon={Printer} title="Print" loading={busy === "print"} disabled={!total || !!busy || logoLoading} onPress={() => run("print", () => printLabels(entries, options))} />
             )}
           </View>
         </View>

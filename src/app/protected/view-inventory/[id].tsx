@@ -93,7 +93,16 @@ const ViewInventoryItemScreen = () => {
       tx("auto.areYouSureYouWant_97a6"),
       [
         { text: tx("auto.cancel_77df"), style: "cancel" },
-        { text: tx("auto.delete_f6fd"), onPress: () => deleteItem(foundInventory?.id ?? "") },
+        {
+          text: tx("auto.delete_f6fd"),
+          style: "destructive",
+          onPress: async () => {
+            const itemId = foundInventory?.id ?? "";
+            await deleteItem(itemId);
+            // gone: back to the list instead of an empty page
+            if (!useInventoryStore.getState().stocks.some((s) => s.id === itemId)) handleBack();
+          },
+        },
       ],
       { cancelable: true },
     );
@@ -134,12 +143,36 @@ const ViewInventoryItemScreen = () => {
             />
           </HapticTab>
 
-          <View style={styles.col}>
-            <Text style={[styles.reg20, { color: textColor }]}>{foundInventory?.name}</Text>
-            <Text style={[styles.reg14g, { color: subTextColor }]}>
-              {tx("auto.sku_92c9")}{" "}{foundInventory?.id.slice(0, 6)}
-            </Text>
-          </View>
+          <Text style={[styles.reg20, { color: textColor, flex: 1 }]} numberOfLines={1}>
+            {tx("inventory.title")}
+          </Text>
+
+          {foundInventory && (
+            <View style={styles.headerActions}>
+              <HapticTab
+                style={[styles.headerBtn, { backgroundColor: isDark ? "rgba(22,152,141,0.18)" : "rgba(232, 245, 244, 1)" }]}
+                accessibilityLabel={tx("auto.editItem_6ab4")}
+                onPress={() =>
+                  router.push({ pathname: "/protected/inventory/[id]", params: { id: foundInventory.id } })
+                }
+              >
+                <Pencil size={scale(16)} color={Colors.primary} />
+              </HapticTab>
+              <Pressable
+                style={[styles.headerBtn, { backgroundColor: isDark ? "rgba(231,0,11,0.15)" : "rgba(254, 242, 242, 1)" }]}
+                accessibilityRole="button"
+                accessibilityLabel={tx("auto.delete_f6fd")}
+                onPress={handleDelete}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator size="small" color="rgba(231, 0, 11, 1)" />
+                ) : (
+                  <Trash2 size={scale(16)} color="rgba(231, 0, 11, 1)" />
+                )}
+              </Pressable>
+            </View>
+          )}
         </View>
 
         <KeyboardAvoidingView
@@ -165,6 +198,13 @@ const ViewInventoryItemScreen = () => {
                   </View>
 
                   <View style={[styles.box, { backgroundColor: boxBg }]}>
+                    <View style={styles.col}>
+                      <Text style={[styles.reg20, { color: textColor }]}>{foundInventory?.name}</Text>
+                      <Text style={[styles.reg14g, { color: subTextColor }]}>
+                        {tx("auto.sku_92c9")}{" "}{foundInventory?.sku || foundInventory?.id.slice(0, 6)}
+                      </Text>
+                    </View>
+
                     <View style={[styles.gapRow, { gap: spacing(8) }]}>
                       <View style={[styles.gapRow, { gap: spacing(8) }]}>
                         <CheckCircle size={scale(12)} color={iconColor} />
@@ -342,28 +382,6 @@ const ViewInventoryItemScreen = () => {
               </View>
             </View>
 
-            <View style={[styles.row, { gap: spacing(80), paddingHorizontal: spacing(16) }]}>
-              <HapticTab
-                style={styles.primaryBtn}
-                onPress={() => {
-                  router.push({
-                    pathname: "/protected/inventory/[id]",
-                    params: { id: foundInventory?.id ?? "" },
-                  });
-                }}
-              >
-                <Pencil size={scale(18)} color={"white"} />
-                <Text style={styles.btnText}>{tx("auto.editItem_6ab4")}</Text>
-              </HapticTab>
-
-              <Pressable style={[styles.deleteBtn, { backgroundColor: isDark ? "rgba(231,0,11,0.15)" : "rgba(254, 242, 242, 1)" }]} onPress={handleDelete} disabled={loading}>
-                {loading ? (
-                  <ActivityIndicator size={"small"} color={"rgba(231, 0, 11, 1)"} />
-                ) : (
-                  <Trash2 size={scale(15)} color={"rgba(231, 0, 11, 1)"} />
-                )}
-              </Pressable>
-            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
@@ -378,8 +396,20 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "flex-start",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: spacing(8),
+    paddingRight: 16,
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: spacing(10),
+  },
+  headerBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 12,
   },
   col: {
     flexShrink: 1,
@@ -475,28 +505,5 @@ const styles = StyleSheet.create({
     padding: spacing(16),
     gap: spacing(4),
     borderRadius: 14,
-  },
-  primaryBtn: {
-    flex: 1,
-    height: 56,
-    backgroundColor: "rgba(22, 152, 141, 1)",
-    gap: spacing(8),
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 16,
-  },
-  deleteBtn: {
-    width: 66,
-    height: 56,
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 16,
-  },
-  btnText: {
-    fontFamily: "regular",
-    fontSize: scaleFontSize(16),
-    color: "white",
-    lineHeight: 24,
   },
 });

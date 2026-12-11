@@ -356,6 +356,19 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
           font-size: 14px;
           color: #374151;
         }
+
+        /* POWERED BY */
+        .powered-by {
+          margin-top: 24px;
+          padding-top: 12px;
+          border-top: 1px solid #e5e7eb;
+          text-align: center;
+          font-size: 12px;
+          color: #6b7280;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .powered-by b { color: #16988d; }
       </style>
     </head>
     <body>
@@ -539,6 +552,8 @@ export const generateInvoiceHTML = (data: InvoiceData) => {
       </div>`
           : ""
       }
+
+      <div class="powered-by">${tl("Powered by")} <b>FashionTally</b></div>
 
     </body>
     </html>

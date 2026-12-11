@@ -12,7 +12,8 @@ interface OrderState {
   orders: Order[];
   loading: boolean;
   getOrdersByTailor(tailorId: string): Promise<void>;
-  saveOrder(order: Order): Promise<void>;
+  /** Adds a new order, or edits one that is already in the list. True when it was saved. */
+  saveOrder(order: Partial<Order> & { id: string }): Promise<boolean>;
   getOrderById(id: string): Promise<Order | null>;
   deleteOrder(orderId: string): Promise<void>;
   updateOrderStatus(orderId: string, status: Order["status"]): Promise<void>;
@@ -74,9 +75,11 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const saved = res.data;
         set((state) => ({ orders: [saved, ...state.orders] }));
       }
+      return true;
     } catch (error: any) {
       console.error("Error saving order:", error);
       ShowToastMessage({ title: error.message ?? tx("auto.failedToSaveOrder_8830"), preset: "error", haptic: "error" });
+      return false;
     } finally {
       set({ loading: false });
     }
